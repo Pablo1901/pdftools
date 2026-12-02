@@ -2,9 +2,12 @@
 
 [![tests](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml/badge.svg)](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml)
 
-A desktop PDF editor written in Python with a modern Windows 11 **WinUI 3 / Fluent** look:
-Mica backdrop, rounded surfaces, the Fluent type ramp, Segoe UI (Inter bundled as a fallback)
-and the Windows accent colour. Everything runs locally; the app makes no network requests.
+PDF Tools is a desktop PDF editor for Windows 10 and 11. Open, edit, sign and combine PDFs,
+convert Word, PowerPoint, Excel, text, Markdown, HTML and CSV files into PDFs, and keep
+everything on your own computer — no account and no network requests.
+
+The interface follows the Windows 11 Fluent look, with a Mica backdrop, rounded surfaces and
+the system accent colour, plus a matching light and dark theme.
 
 ![PDF Tools editor](docs/screenshots/editor.jpg)
 
@@ -30,25 +33,7 @@ the **Open with** menu for PDF files without changing the default PDF app (that 
 is unchecked by default). Uninstall it from **Settings → Apps**.
 
 The build is not code-signed, so Windows SmartScreen may show *"Windows protected your PC"* on
-first launch: choose **More info → Run anyway**. The spec, installer script and build workflow
-are all in [`packaging/`](packaging) and
-[`.github/workflows/windows-installer.yml`](.github/workflows/windows-installer.yml).
-
-## The WinUI 3 question, answered honestly
-
-The request was Python + WinUI 3 (pywinui). **PyWinUI is not usable for an application of
-this size yet.** The published `pywinui` package is a `0.1.0a1` alpha that wraps a handful of
-WinUI controls (~five) and has no layout engine, list/grid views, canvas or image surface,
-dialogs, drag-and-drop, custom title bar or XAML/QML-style declarative UI. A PDF editor needs a
-page canvas, thumbnails, a docked inspector, drag gestures, ink input and file dialogs.
-
-PDF Tools therefore uses **PySide6 / Qt Quick with Qt's official FluentWinUI3 style**, plus a
-custom set of Fluent controls (buttons, fields, toggles, sliders, segmented controls, dialogs,
-title bar and caption buttons). On Windows 11 the window asks DWM for the real **Mica** material,
-the immersive light title bar and rounded corners; elsewhere a painted Mica-equivalent backdrop
-is used. The document engine is Qt-free (PyMuPDF), so a future WinUI 3 shell can reuse it
-unchanged. This is the honest trade-off: a complete, working Fluent editor today, not five
-wrapped controls with a canvas-shaped hole.
+first launch: choose **More info → Run anyway**.
 
 ## Features
 
@@ -112,12 +97,15 @@ wrapped controls with a canvas-shaped hole.
 
 ## Requirements
 
-- **Windows 10/11 x64** for the installer; it bundles Python and every dependency
-- Python **3.11+** (tested on 3.12) only when running from source
-- Linux and macOS run from source with the painted backdrop fallback
-- Optional: LibreOffice (`soffice` on `PATH`) for the most faithful Office conversion
+- **Windows 10 or 11 (64-bit).** The installer includes everything the app needs.
+- Python **3.11+** (tested on 3.12) only when running from source.
+- Linux and macOS can run from source with the painted backdrop fallback.
+- Optional: LibreOffice (`soffice` on `PATH`) for the most faithful Office conversion.
 
-## Run
+## Run from source
+
+The installer above is all you need to use the app. This section is for running or building it
+yourself.
 
 ```bash
 git clone https://github.com/Pablo1901/pdftools.git
@@ -257,11 +245,11 @@ artifacts/         local demo, QTest harnesses and probe output (git-ignored)
 The QML layer never manipulates PDFs directly: every action goes through `EditorBridge`, which
 keeps selection, history, rendering revisions and QML-friendly values in sync.
 
-## Packaging for Windows
+## Build the installer
 
 The installer is built by
 [`.github/workflows/windows-installer.yml`](.github/workflows/windows-installer.yml) on every
-a push to `main` and for every `v*` tag. Each run
+push to `main` and for every `v*` tag. Each run
 
 - freezes the app with PyInstaller ([`packaging/PDFTools.spec`](packaging/PDFTools.spec)),
   including the QML views, Inter font, Mica artwork, Qt's QML modules and the multi-size icon,

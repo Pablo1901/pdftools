@@ -1,0 +1,55 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  QT_QUICK_BACKEND: software
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest
+
+      - name: Build and verify the wheel
+        if: runner.os == 'Linux'
+        run: |
+          pip install build
+          python -m build --wheel
+          python -m venv --system-site-packages /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install --no-deps --force-reinstall dist/*.whl
+          cd /tmp
+          /tmp/wheel-check/bin/python - <<'PY'
+          import pathlib
+          import pdftools
+
+          package = pathlib.Path(pdftools.__file__).parent
+          assert (package / "assets/fonts/Inter.ttf").is_file()
+          assert list((package / "ui/qml").rglob("*.qml"))
+          assert list((package / "assets/mica").glob("*.png"))
+          print("installed wheel:", pdftools.__version__)
+          PY

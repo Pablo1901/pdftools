@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdftools"
+version = "1.0.0"
+description = "PDF Tools - a modern Fluent / WinUI 3 styled PDF editor built with Python"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "PDF Tools contributors"}]
+keywords = ["pdf", "editor", "pyside6", "qt", "fluent", "winui", "mica"]
+classifiers = [
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Office/Business",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "pymupdf>=1.26",
+    "PySide6-Essentials>=6.8",
+    "Pillow>=10.0",
+    "python-docx>=1.1",
+    "python-pptx>=1.0",
+    "openpyxl>=3.1",
+]
+
+[project.gui-scripts]
+pdftools = "pdftools.app:main"
+
+[tool.setuptools.packages.find]
+include = ["pdftools*"]
+
+[tool.setuptools.package-data]
+pdftools = [
+    "assets/*.svg",
+    "assets/fonts/*.ttf",
+    "assets/fonts/*.txt",
+    "assets/mica/*.png",
+    "ui/qml/**/*.qml",
+    "ui/qml/**/*.js",
+    "ui/qml/**/qmldir",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"

@@ -1,0 +1,179 @@
+# PDF Tools
+
+A desktop PDF editor written in Python with a modern Windows 11 **WinUI 3 / Fluent** look:
+Mica backdrop, rounded surfaces, the Fluent type ramp, Segoe UI (Inter bundled as a fallback)
+and the Windows accent colour. Everything runs locally; the app makes no network requests.
+
+![PDF Tools editor](docs/screenshots/editor.jpg)
+
+| Home | Signing | Combine |
+| --- | --- | --- |
+| ![Home](docs/screenshots/home.jpg) | ![Signature placement](docs/screenshots/signature.jpg) | ![Combine files](docs/screenshots/combine.jpg) |
+
+## The WinUI 3 question, answered honestly
+
+The request was Python + WinUI 3 (pywinui). **PyWinUI is not usable for an application of
+this size yet.** The published `pywinui` package is a `0.1.0a1` alpha that wraps a handful of
+WinUI controls (~five) and has no layout engine, list/grid views, canvas or image surface,
+dialogs, drag-and-drop, custom title bar or XAML/QML-style declarative UI. A PDF editor needs a
+page canvas, thumbnails, a docked inspector, drag gestures, ink input and file dialogs.
+
+PDF Tools therefore uses **PySide6 / Qt Quick with Qt's official FluentWinUI3 style**, plus a
+custom set of Fluent controls (buttons, fields, toggles, sliders, segmented controls, dialogs,
+title bar and caption buttons). On Windows 11 the window asks DWM for the real **Mica** material,
+the immersive light title bar and rounded corners; elsewhere a painted Mica-equivalent backdrop
+is used. The document engine is Qt-free (PyMuPDF), so a future WinUI 3 shell can reuse it
+unchanged. This is the honest trade-off: a complete, working Fluent editor today, not five
+wrapped controls with a canvas-shaped hole.
+
+## Features
+
+**Documents**
+- Open PDFs (button, drag-and-drop, recent files, command line), password unlock, and an
+  unsaved-changes guard on close, open, new-document, recent-file and combine actions
+- Single-page canvas with a thumbnail rail, fit-width/fit-page/free zoom, page navigation
+- New blank document (A4, Letter, Legal, A3) with 1–20 pages
+- Save in place (preserving protection) and Save As, plus document properties
+- Undo/redo with 18 snapshots, dirty tracking, recent files, search with jump-to-hit
+
+**Pages**
+- Reorder by dragging thumbnails, insert blank page, duplicate, delete, rotate
+- Extract a page range, split every *N* pages, split by range groups, export pages as PNG
+
+**Writing and marking up**
+- Text boxes with size, colour, bold, alignment and an optional background fill
+- Freehand pen and highlighter with smoothed strokes
+- Shapes (rectangle, ellipse, arrow, line) and sticky notes
+- Text markups: highlight, underline, strikeout, squiggly
+- Select an annotation to jump to it, then delete it; every edit is undoable
+
+**Signing**
+- Draw a signature with the pointer, type one, or upload an image
+- Place it at 80–320 pt, choose ink colour, optionally flatten it into the page
+- Signature appearances are real PDF content, not a screenshot overlay
+
+**Pictures and other files**
+- Place PNG/JPEG/WebP/BMP/GIF/TIFF images anywhere on a page
+- Combine PDFs, images, Word, Excel, PowerPoint, text, Markdown, HTML and CSV into a single
+  PDF, with per-file page ranges and ordering (RTF and legacy/ODF Office formats use LibreOffice)
+- Office formats use native Python renderers; install LibreOffice for higher-fidelity conversion
+
+**Organise and optimise**
+- Compress with three presets (Web, Balanced, Print), custom DPI/quality, metadata removal,
+  and a guarantee that the output never grows
+- Protect with user/owner passwords and print/copy/modify/annotate/form permissions;
+  remove protection from an unlocked document
+
+**Forms and security**
+- Inspect and fill existing AcroForm fields (text, checkbox, dropdown, list), then save;
+  radio groups are handled best-effort
+- Mark redactions and permanently apply them: covered text, images and vector graphics are
+  removed from the file, not just blacked out
+- Export the document text, or a page as a PNG
+
+## Requirements
+
+- Python **3.11+** (tested on 3.12)
+- Windows 10/11 recommended; Linux and macOS run with the painted backdrop fallback
+- Optional: LibreOffice (`soffice` on `PATH`) for the most faithful Office conversion
+
+## Run
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
+pip install -r requirements.txt
+
+python run.py                    # open the home screen
+python run.py "brief.pdf"        # open a document directly
+python -m pdftools --version
+```
+
+Install it as a command:
+
+```bash
+pip install .
+pdftools
+```
+
+Development checks:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Open | `Ctrl+O` |
+| Save | `Ctrl+S` |
+| Save As | `Ctrl+Shift+S` |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` |
+| Find | `Ctrl+F` |
+| Delete selected annotation | `Delete` |
+| Next / previous page | `Page Down` / `Page Up` |
+
+The page toolbar also exposes zoom, fit width, fit page and rotation. The inspector on the right
+switches between tool options, annotations, document properties, forms and security.
+
+## Project layout
+
+```
+pdftools/
+  core/            Qt-free PyMuPDF engine
+    document.py    open/save, pages, rendering, search, metadata
+    markup.py      text, ink, shapes, notes, markups, signatures, annotations
+    redaction.py   true content redaction
+    forms.py       AcroForm reading and filling
+    security.py    AES-256 protection, permission flags, decryption
+    compress.py    image downsampling, font subsetting, garbage collection
+    combine.py     merge, split, extract, export text/images
+    convert.py     images/Office/Markdown/HTML -> PDF
+    session.py     undo/redo snapshots and dirty state
+  bridge.py        QObject API exposed to QML, plus page-image provider ids
+  app.py           application bootstrap, fonts, palette, DWM Mica
+  ui/qml/          Fluent component set and all views/dialogs
+  assets/          icon, Inter font, Mica artwork
+tests/             engine and bridge tests (37 tests)
+docs/screenshots/ README screenshots
+.github/           CI workflow
+artifacts/         local demo, QTest harnesses and probe output (git-ignored)
+```
+
+The QML layer never manipulates PDFs directly: every action goes through `EditorBridge`, which
+keeps selection, history, rendering revisions and QML-friendly values in sync.
+
+## Packaging for Windows
+
+```bat
+pip install pyinstaller
+pyinstaller --noconfirm --windowed --name "PDF Tools" ^
+  --collect-data pdftools ^
+  run.py
+```
+
+`--collect-data pdftools` is required so the QML files, Inter font and Mica artwork ship with
+the executable. Add `--add-binary` entries for the Qt plugins if you trim Qt further. The
+resulting `dist\PDF Tools\PDF Tools.exe` has no console window.
+
+## Known limitations
+
+- This build was developed and exercised on **Linux**, with Qt's offscreen platform for the
+  automated UI probes. The Windows-only path — real DWM Mica, the native light title bar,
+  Windows file pickers and an installed `.exe` — has not been run on Windows hardware here.
+- Signatures are appearance signatures (drawn/typed/image). They are not cryptographic
+  certificate signatures and carry no PKI validation.
+- Scanned documents are not OCR'd; text search and redaction only cover real PDF text objects.
+- Existing forms can be filled (text, checkbox, dropdown, list), but new form fields cannot
+  be created. Radio buttons depend on a well-formed radio group in the source PDF.
+- Saving a protected PDF in place or with Save As keeps its original password and permissions;
+  repeated saves and saving after an undo are covered by tests.
+- Office conversion is simplified without LibreOffice, and complex layouts may reflow.
+- No printing or PDF/A export yet.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

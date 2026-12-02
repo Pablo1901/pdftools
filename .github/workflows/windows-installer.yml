@@ -176,6 +176,8 @@ jobs:
           if ($tag -eq "latest") {
             gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$env:GITHUB_SHA" -F force=true | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not move the latest tag to $env:GITHUB_SHA." }
-            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/tags/latest" -f target_commitish="$env:GITHUB_SHA" | Out-Null
+            $releaseId = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/latest" --jq ".id"
+            if ($LASTEXITCODE -ne 0 -or -not $releaseId) { throw "Could not read the latest release." }
+            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$releaseId" -f target_commitish="$env:GITHUB_SHA" | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not update the latest release commit." }
           }

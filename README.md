@@ -12,6 +12,25 @@ and the Windows accent colour. Everything runs locally; the app makes no network
 | --- | --- | --- |
 | ![Home](docs/screenshots/home.jpg) | ![Signature placement](docs/screenshots/signature.jpg) | ![Combine files](docs/screenshots/combine.jpg) |
 
+## Install on Windows
+
+PDF Tools ships as a single Windows installer and needs no Python installation.
+
+1. Open the [latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest), or the
+   [Releases page](https://github.com/Pablo1901/pdftools/releases) for a versioned release.
+2. Download `PDFTools-Setup-<version>.exe` and run it.
+3. Follow the wizard. The default install is per-user, so it needs no administrator rights and
+   shows no UAC prompt.
+
+The installer adds Start menu entries, an optional desktop shortcut, and can add PDF Tools to
+the **Open with** menu for PDF files without changing the default PDF app. Uninstall it from
+**Settings → Apps**.
+
+The build is not code-signed, so Windows SmartScreen may show *"Windows protected your PC"* on
+first launch: choose **More info → Run anyway**. The spec, installer script and build workflow
+are all in [`packaging/`](packaging) and
+[`.github/workflows/windows-installer.yml`](.github/workflows/windows-installer.yml).
+
 ## The WinUI 3 question, answered honestly
 
 The request was Python + WinUI 3 (pywinui). **PyWinUI is not usable for an application of
@@ -90,8 +109,9 @@ wrapped controls with a canvas-shaped hole.
 
 ## Requirements
 
-- Python **3.11+** (tested on 3.12)
-- Windows 10/11 recommended; Linux and macOS run with the painted backdrop fallback
+- **Windows 10/11 x64** for the installer; it bundles Python and every dependency
+- Python **3.11+** (tested on 3.12) only when running from source
+- Linux and macOS run from source with the painted backdrop fallback
 - Optional: LibreOffice (`soffice` on `PATH`) for the most faithful Office conversion
 
 ## Run
@@ -223,10 +243,11 @@ pdftools/
   bridge.py        QObject API exposed to QML, plus page-image provider ids
   app.py           application bootstrap, fonts, palette, DWM Mica
   ui/qml/          Fluent component set and all views/dialogs
-  assets/          icon, Inter font, Mica artwork
-tests/             engine and bridge tests (59 tests)
+  assets/          icon (SVG and ICO), Inter font, Mica artwork
+packaging/         PyInstaller spec, Inno Setup script, icon generator, build script
+tests/             engine, bridge, QML and packaging tests (62 tests)
 docs/screenshots/ README screenshots
-.github/           CI workflow
+.github/           CI workflows (tests and the Windows installer)
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)
 ```
 
@@ -235,22 +256,44 @@ keeps selection, history, rendering revisions and QML-friendly values in sync.
 
 ## Packaging for Windows
 
-```bat
-pip install pyinstaller
-pyinstaller --noconfirm --windowed --name "PDF Tools" ^
-  --collect-data pdftools ^
-  run.py
+The installer is built by
+[`.github/workflows/windows-installer.yml`](.github/workflows/windows-installer.yml) on every
+a push to `main` and for every `v*` tag. Each run
+
+- freezes the app with PyInstaller ([`packaging/PDFTools.spec`](packaging/PDFTools.spec)),
+  including the QML views, Inter font, Mica artwork, Qt's QML modules and the multi-size icon,
+-   starts the frozen app offscreen, opens a PDF and proves the bundle keeps running, then
+- compiles [`packaging/windows/PDFTools.iss`](packaging/windows/PDFTools.iss) with Inno Setup
+  into `PDFTools-Setup-<version>.exe`.
+
+Pushes to `main` upload the installer as a workflow artifact and refresh the rolling
+[latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest); a `v*` tag publishes a
+versioned release with the same file.
+
+Build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isdl.php)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1
 ```
 
-`--collect-data pdftools` is required so the QML files, Inter font and Mica artwork ship with
-the executable. Add `--add-binary` entries for the Qt plugins if you trim Qt further. The
-resulting `dist\PDF Tools\PDF Tools.exe` has no console window.
+The script installs [`requirements-build.txt`](requirements-build.txt), runs PyInstaller and
+writes `dist\PDFTools-Setup-<version>.exe`. The installer is per-user, adds the app to the
+**Open with** menu for PDFs (can be unchecked) and ships `THIRD_PARTY_NOTICES.md` for the
+bundled Qt, PyMuPDF and Python libraries. `packaging/make_icon.py` regenerates
+`pdftools/assets/app_icon.ico` from the SVG artwork when the icon changes.
+
+The executable is unsigned, so SmartScreen warns on first run. Signing needs a code-signing
+certificate; sign `dist\PDF Tools\PDF Tools.exe` and the installer with `signtool` before
+distribution if you have one.
 
 ## Known limitations
 
-- This build was developed and exercised on **Linux**, with Qt's offscreen platform for the
-  automated UI probes. The Windows-only path — real DWM Mica, the native light title bar,
-  Windows file pickers and an installed `.exe` — has not been run on Windows hardware here.
+- This build was developed and exercised on **Linux**. Windows CI builds the installer and
+  smoke-tests it (the frozen app starts, loads its QML and opens a PDF offscreen), but the
+  interactive Windows-only path — real DWM Mica, the native light title bar, Explorer
+  drag-and-drop and the installed `.exe` in daily use — has not been exercised by hand here.
+- The installer is unsigned, so Windows SmartScreen warns on first run. There is no
+  code-signing certificate and no automatic updater.
 - Signatures are appearance signatures (drawn/typed/image). They are not cryptographic
   certificate signatures and carry no PKI validation.
 - Cursor text selection is per page and rectangular: a drag selects the words it touches on

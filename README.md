@@ -16,11 +16,14 @@ and the Windows accent colour. Everything runs locally; the app makes no network
 
 PDF Tools ships as a single Windows installer and needs no Python installation.
 
-1. Open the [latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest), or the
-   [Releases page](https://github.com/Pablo1901/pdftools/releases) for a versioned release.
+1. Open the [latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest), which is
+   rebuilt from every push to `main`.
 2. Download `PDFTools-Setup-<version>.exe` and run it.
 3. Follow the wizard. The default install is per-user, so it needs no administrator rights and
    shows no UAC prompt.
+
+Versioned installers are published from `v*` tags on the
+[Releases page](https://github.com/Pablo1901/pdftools/releases).
 
 The installer adds Start menu entries, an optional desktop shortcut, and can add PDF Tools to
 the **Open with** menu for PDF files without changing the default PDF app (that last task
@@ -245,7 +248,7 @@ pdftools/
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon (SVG and ICO), Inter font, Mica artwork
 packaging/         PyInstaller spec, Inno Setup script, icon generator, build script
-tests/             engine, bridge, QML and packaging tests (64 tests)
+tests/             engine, bridge, QML and packaging tests (65 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflows (tests and the Windows installer)
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)

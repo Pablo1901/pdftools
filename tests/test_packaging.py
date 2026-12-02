@@ -74,6 +74,11 @@ def test_the_workflow_builds_installs_and_publishes_the_installer() -> None:
     assert "unins000.exe" in workflow
     assert "actions/upload-artifact" in workflow
     assert '"release", "create"' in workflow
+    assert "gh release edit" in workflow
+    assert "git/refs/tags/latest" in workflow
+    assert "Windows protected your PC" in workflow
+    # Tests must pass before the build is published.
+    assert workflow.index("python -m pytest") < workflow.index("- name: Publish the installer")
 
 
 def test_license_texts_ship_with_the_installer() -> None:
@@ -87,6 +92,7 @@ def test_license_texts_ship_with_the_installer() -> None:
         "MIT-openpyxl.txt",
         "MIT-et_xmlfile.txt",
         "BSD-3-Clause-lxml.txt",
+        "LGPL-2.1.txt",
         "OFL-1.1-Inter.txt",
         "PSF-2.0-Python.txt",
         "PyInstaller-bootloader.txt",
@@ -99,11 +105,21 @@ def test_license_texts_ship_with_the_installer() -> None:
     notices = _read(ROOT / "THIRD_PARTY_NOTICES.md")
     assert "licenses/LGPL-3.0.txt" in notices
     assert "licenses/AGPL-3.0.txt" in notices
+    assert "licenses/LGPL-2.1.txt" in notices
+    for path in licenses.glob("*.txt"):
+        assert path.name in notices, f"{path.name} is not referenced in THIRD_PARTY_NOTICES.md"
 
     iss = _read(PACKAGING / "windows" / "PDFTools.iss")
     assert 'Source: "..\\..\\LICENSE"' in iss
     assert 'Source: "..\\..\\licenses\\*"' in iss
     assert 'DestDir: "{app}\\licenses"' in iss
+
+
+def test_pyproject_takes_the_version_from_the_package() -> None:
+    pyproject = _read(ROOT / "pyproject.toml")
+    assert 'dynamic = ["version"]' in pyproject
+    assert 'version = {attr = "pdftools.__version__"}' in pyproject
+    assert '\nversion = "' not in pyproject
 
 
 def test_the_build_script_checks_the_frozen_bundle() -> None:

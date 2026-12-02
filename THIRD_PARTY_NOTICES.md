@@ -1,8 +1,8 @@
 # Third-party notices
 
 PDF Tools is MIT licensed; the full text is installed next to the application
-as `LICENSE`. The complete license texts for the bundled components are
-installed in the `licenses` folder:
+as `LICENSE`. The license texts for the components below are installed in the
+`licenses` folder:
 
 | Component | License | Text |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ installed in the `licenses` folder:
 | openpyxl | MIT | `licenses/MIT-openpyxl.txt` |
 | et_xmlfile | MIT | `licenses/MIT-et_xmlfile.txt` |
 | lxml | BSD-3-Clause | `licenses/BSD-3-Clause-lxml.txt` and `licenses/lxml-LICENSES.txt` |
+| iconv bundled by lxml | LGPL-2.1 | `licenses/LGPL-2.1.txt` |
 | Inter typeface | SIL Open Font License 1.1 | `licenses/OFL-1.1-Inter.txt` |
 | Python runtime (CPython) | PSF-2.0 | `licenses/PSF-2.0-Python.txt` |
 | PyInstaller bootloader | GPL-2.0 with the PyInstaller bootloader exception | `licenses/PyInstaller-bootloader.txt` |
@@ -29,6 +30,10 @@ Project pages:
 - openpyxl: https://openpyxl.readthedocs.io/
 - lxml: https://lxml.de/
 - Inter: https://rsms.me/inter/
+
+Qt's own source distribution carries the notices for the additional
+third-party components it bundles (for example ICU); see
+https://code.qt.io/cgit/qt/qtbase.git/tree/src/3rdparty.
 
 The application source, including the build scripts used for the installer, is
 available at https://github.com/Pablo1901/pdftools. Qt, PySide6 and Shiboken6

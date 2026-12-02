@@ -8,6 +8,7 @@ copyright holders and source links are in
 | --- | --- |
 | `AGPL-3.0.txt` | PyMuPDF / MuPDF |
 | `LGPL-3.0.txt` | Qt 6, PySide6, Shiboken6 |
+| `LGPL-2.1.txt` | iconv bundled by lxml |
 | `Pillow.txt` | Pillow and the libraries bundled inside it |
 | `MIT-python-docx.txt` | python-docx |
 | `MIT-python-pptx.txt` | python-pptx |

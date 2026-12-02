@@ -90,7 +90,7 @@ if (-not $SkipSmokeTest) {
             throw "The frozen app exited during startup with code $($process.ExitCode)."
         }
         Stop-Process -Id $process.Id -Force
-        Write-Host "The frozen app started, opened a PDF and kept its event loop alive."
+        Write-Host "The frozen app started with a PDF and kept its event loop alive."
     } finally {
         $env:QT_QPA_PLATFORM = $previousPlatform
         $env:QT_QUICK_BACKEND = $previousBackend

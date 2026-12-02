@@ -90,7 +90,15 @@ cd pdftools
 
 Use the official Python 3.12 from [python.org](https://www.python.org/downloads/windows/);
 the Microsoft Store build is not supported by PySide6 (see the troubleshooting note below).
-After installing Python, **close and reopen PowerShell** so `py -3.12` resolves to it.
+After installing Python, **close and reopen PowerShell** so `py -3.12` resolves to it, and
+verify it is not the Store build before recreating the environment:
+
+```powershell
+py -0p
+py -3.12 -c "import sys; print(sys.executable)"
+```
+
+Only continue if that path is outside `WindowsApps`.
 
 ```powershell
 if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
@@ -113,9 +121,13 @@ python run.py
 `qtquickcontrols2basicstyleplugin.dll: The specified module could not be found`,
 this is the Microsoft Store Python. Install Python 3.12 from
 [python.org](https://www.python.org/downloads/windows/) or run
-`winget install -e --id Python.Python.3.12`, then recreate the environment with the
-new `py -3.12` and install `requirements.txt` again. The app also detects this build
-and prints the remedy directly.
+`winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements`,
+then close and reopen PowerShell, verify `py -3.12 -c "import sys; print(sys.executable)"`
+is outside `WindowsApps`, delete `.venv`, recreate it, and install `requirements.txt`
+again. The app also detects this build and prints the remedy directly.
+
+If the window still fails with an official interpreter, capture the plugin loader
+output with `$env:QT_DEBUG_PLUGINS=1; .\.venv\Scripts\python.exe run.py`.
 
 ### Linux / macOS
 

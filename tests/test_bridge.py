@@ -173,8 +173,6 @@ def test_qml_interface_boots() -> None:
 
 
 def test_microsoft_store_python_detection(monkeypatch: pytest.MonkeyPatch) -> None:
-    import sys
-
     from pdftools import app as app_module
 
     assert not app_module._is_microsoft_store_python()

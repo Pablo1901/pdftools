@@ -98,7 +98,9 @@ py -0p
 py -3.12 -c "import sys; print(sys.executable)"
 ```
 
-Only continue if that path is outside `WindowsApps`.
+Only continue if that path is outside `WindowsApps`. If it still points into the Store
+folder, install Python from [python.org](https://www.python.org/downloads/windows/) and use
+that interpreter's full path (see the troubleshooting note below).
 
 ```powershell
 if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
@@ -126,8 +128,19 @@ then close and reopen PowerShell, verify `py -3.12 -c "import sys; print(sys.exe
 is outside `WindowsApps`, delete `.venv`, recreate it, and install `requirements.txt`
 again. The app also detects this build and prints the remedy directly.
 
+If `winget` is unavailable, install Python 3.12 from
+[python.org](https://www.python.org/downloads/windows/) instead. If `py -3.12` still
+points into `WindowsApps`, create the environment with the new interpreter's full path,
+for example:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+```
+
+Then keep using `.\\.venv\Scripts\\python.exe` for pip and `run.py`.
+
 If the window still fails with an official interpreter, capture the plugin loader
-output with `$env:QT_DEBUG_PLUGINS=1; .\.venv\Scripts\python.exe run.py`.
+output with `$env:QT_DEBUG_PLUGINS=1; .\\.venv\\Scripts\\python.exe run.py`.
 
 ### Linux / macOS
 

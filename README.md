@@ -23,8 +23,8 @@ PDF Tools ships as a single Windows installer and needs no Python installation.
    shows no UAC prompt.
 
 The installer adds Start menu entries, an optional desktop shortcut, and can add PDF Tools to
-the **Open with** menu for PDF files without changing the default PDF app. Uninstall it from
-**Settings → Apps**.
+the **Open with** menu for PDF files without changing the default PDF app (that last task
+is unchecked by default). Uninstall it from **Settings → Apps**.
 
 The build is not code-signed, so Windows SmartScreen may show *"Windows protected your PC"* on
 first launch: choose **More info → Run anyway**. The spec, installer script and build workflow
@@ -262,13 +262,17 @@ a push to `main` and for every `v*` tag. Each run
 
 - freezes the app with PyInstaller ([`packaging/PDFTools.spec`](packaging/PDFTools.spec)),
   including the QML views, Inter font, Mica artwork, Qt's QML modules and the multi-size icon,
--   starts the frozen app offscreen, opens a PDF and proves the bundle keeps running, then
+- checks the frozen bundle and starts it offscreen with a PDF to prove it keeps running, then
 - compiles [`packaging/windows/PDFTools.iss`](packaging/windows/PDFTools.iss) with Inno Setup
-  into `PDFTools-Setup-<version>.exe`.
+  into `PDFTools-Setup-<version>.exe`,
+- installs that installer silently, checks `<LocalAppData>\Programs\PDF Tools`, its Start menu
+  shortcut and its optional Open with entries, launches the installed app with a PDF, then
+  uninstalls it and checks the files, shortcut and registry entries are gone.
 
-Pushes to `main` upload the installer as a workflow artifact and refresh the rolling
-[latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest); a `v*` tag publishes a
-versioned release with the same file.
+The same steps live in [`packaging/windows/build-installer.ps1`](packaging/windows/build-installer.ps1),
+which the workflow calls. Pushes to `main` upload the installer as a workflow artifact and
+refresh the rolling [latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest);
+a `v*` tag publishes a versioned release with the same file.
 
 Build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isdl.php)):
 
@@ -276,10 +280,12 @@ Build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.
 powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1
 ```
 
-The script installs [`requirements-build.txt`](requirements-build.txt), runs PyInstaller and
-writes `dist\PDFTools-Setup-<version>.exe`. The installer is per-user, adds the app to the
-**Open with** menu for PDFs (can be unchecked) and ships `THIRD_PARTY_NOTICES.md` for the
-bundled Qt, PyMuPDF and Python libraries. `packaging/make_icon.py` regenerates
+The script installs [`requirements-build.txt`](requirements-build.txt), runs PyInstaller,
+checks the frozen bundle, smoke-tests it and writes `dist\PDFTools-Setup-<version>.exe`
+(`-SkipSmokeTest` skips the offscreen launch). The script reads the version from
+`pdftools.__version__` and passes it to both PyInstaller and Inno Setup, so a version bump
+is one edit. The installer is per-user and ships `THIRD_PARTY_NOTICES.md` for the bundled
+Qt, PyMuPDF and Python libraries. `packaging/make_icon.py` regenerates
 `pdftools/assets/app_icon.ico` from the SVG artwork when the icon changes.
 
 The executable is unsigned, so SmartScreen warns on first run. Signing needs a code-signing
@@ -294,6 +300,9 @@ distribution if you have one.
   drag-and-drop and the installed `.exe` in daily use — has not been exercised by hand here.
 - The installer is unsigned, so Windows SmartScreen warns on first run. There is no
   code-signing certificate and no automatic updater.
+- Windows CI installs, launches and uninstalls the installer silently on every build, but
+  the interactive wizard, the desktop shortcut and Office file conversion inside the installed
+  app have not been clicked through by hand.
 - Signatures are appearance signatures (drawn/typed/image). They are not cryptographic
   certificate signatures and carry no PKI validation.
 - Cursor text selection is per page and rectangular: a drag selects the words it touches on

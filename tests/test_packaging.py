@@ -1,34 +1,39 @@
 """Consistency checks for the Windows packaging inputs.
 
-The installer itself is built on Windows, but version drift, a missing icon or
-a renamed build script should fail here instead of during a release.
+Windows CI builds, installs, launches and uninstalls the installer. Version
+drift, a missing icon or a renamed build script should still fail here instead
+of during a release.
 """
 
 from __future__ import annotations
 
-import re
 import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = re.search(
-    r'__version__ = "([^"]+)"',
-    (ROOT / "pdftools" / "__init__.py").read_text(encoding="utf-8"),
-).group(1)
+PACKAGING = ROOT / "packaging"
+WORKFLOW = ROOT / ".github" / "workflows" / "windows-installer.yml"
 
 
-def test_installer_metadata_matches_the_app_version() -> None:
-    iss = (ROOT / "packaging" / "windows" / "PDFTools.iss").read_text(encoding="utf-8")
-    assert f'#define AppVersion "{VERSION}"' in iss
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def test_the_installer_version_comes_only_from_the_app() -> None:
+    iss = _read(PACKAGING / "windows" / "PDFTools.iss")
+    assert "#ifndef AppVersion" in iss
+    assert "#error" in iss
+    assert "#define AppVersion" not in iss
     assert "OutputBaseFilename=PDFTools-Setup-{#AppVersion}" in iss
-    assert 'SetupIconFile=..\\..\\pdftools\\assets\\app_icon.ico' in iss
 
-    version_info = (ROOT / "packaging" / "windows" / "version_info.txt").read_text(
-        encoding="utf-8"
-    )
-    major, minor, patch = VERSION.split(".")
-    assert f"filevers=({major}, {minor}, {patch}, 0)" in version_info
-    assert f"StringStruct('ProductVersion', '{VERSION}')" in version_info
+    spec = _read(PACKAGING / "PDFTools.spec")
+    assert '__version__ = "([^"]+)"' in spec
+    assert "def version_resource()" in spec
+    assert "StringStruct('ProductVersion', '{VERSION}')" in spec
+    assert "version=str(version_resource()) if IS_WINDOWS else None" in spec
+
+    script = _read(PACKAGING / "windows" / "build-installer.ps1")
+    assert '"/DAppVersion=$version"' in script
 
 
 def test_windows_icon_is_a_multi_size_ico() -> None:
@@ -46,21 +51,30 @@ def test_windows_icon_is_a_multi_size_ico() -> None:
     assert len(sizes) >= 5
 
 
-def test_packaging_scripts_target_the_real_entry_point() -> None:
-    spec = (ROOT / "packaging" / "PDFTools.spec").read_text(encoding="utf-8")
+def test_the_workflow_builds_installs_and_publishes_the_installer() -> None:
+    spec = _read(PACKAGING / "PDFTools.spec")
     assert "run.py" in spec
     assert 'collect_data_files("pdftools")' in spec
     assert "app_icon.ico" in spec
 
-    workflow = (ROOT / ".github" / "workflows" / "windows-installer.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "packaging/PDFTools.spec" in workflow
-    assert "packaging\\windows\\PDFTools.iss" in workflow
-    assert "requirements-build.txt" in workflow
+    workflow = _read(WORKFLOW)
+    assert "packaging\\windows\\build-installer.ps1" in workflow
+    # The build script owns the build so the pipeline is not duplicated.
+    assert "packaging/PDFTools.spec" not in workflow
+    assert "requirements-build.txt" not in workflow
+    assert "Test the installer" in workflow
+    assert "/VERYSILENT" in workflow
+    assert "unins000.exe" in workflow
+    assert "actions/upload-artifact" in workflow
+    assert '"release", "create"' in workflow
 
-    script = (ROOT / "packaging" / "windows" / "build-installer.ps1").read_text(
-        encoding="utf-8"
-    )
+
+def test_the_build_script_checks_the_frozen_bundle() -> None:
+    script = _read(PACKAGING / "windows" / "build-installer.ps1")
     assert "packaging\\PDFTools.spec" in script
-    assert "packaging\\windows\\PDFTools.iss" in script
+    assert "FluentWinUI3" in script
+    assert "Inter.ttf" in script
+    assert "default.docx" in script
+    assert "default.pptx" in script
+    assert "PyInstaller" in script
+    assert "ISCC.exe" in script

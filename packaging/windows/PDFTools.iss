@@ -1,16 +1,12 @@
 ; Inno Setup 6 script for the PDF Tools Windows installer.
 ;
-; Build from the repository root after PyInstaller has produced
-; "dist\PDF Tools":
+; Build from the repository root after PyInstaller has produced "dist\PDF Tools".
+; The version comes from pdftools.__version__; build-installer.ps1 passes it:
 ;
 ;   ISCC.exe /DAppVersion=1.0.0 packaging\windows\PDFTools.iss
 ;
-; CI passes the version read from pdftools.__version__; the fallback below
-; keeps a plain ISCC run working and is checked against the app by
-; tests/test_packaging.py.
-
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #error Compile with /DAppVersion=<version>; packaging\windows\build-installer.ps1 does this for you.
 #endif
 
 #define AppName "PDF Tools"
@@ -58,7 +54,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "openwith"; Description: "Add PDF Tools to the ""Open with"" menu for PDF files"; GroupDescription: "Integration:"
+Name: "openwith"; Description: "Add PDF Tools to the ""Open with"" menu for PDF files"; GroupDescription: "Integration:"; Flags: unchecked
 
 [Files]
 Source: "..\..\dist\PDF Tools\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -73,9 +69,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-; Register a non-default "Open with" entry for PDFs. This never changes the
-; user's default PDF application. HKA is HKCU for the per-user install and
-; HKLM only when the user chooses an all-users install.
+; Optional, non-default "Open with" entry for PDFs (the openwith task). This
+; never changes the user's default PDF application. HKA is HKCU for the
+; per-user install and HKLM only when the user chooses an all-users install.
 Root: HKA; Subkey: "Software\Classes\PDFTools.Document"; ValueType: string; ValueName: ""; ValueData: "PDF document"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\PDFTools.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\PDFTools.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: openwith

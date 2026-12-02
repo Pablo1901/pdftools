@@ -29,10 +29,8 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-build.txt
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
 
       - name: Read the app version
         id: version
@@ -42,51 +40,59 @@ jobs:
           if (-not $version) { throw "Could not read pdftools.__version__." }
           "value=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Build the frozen app
-        run: python -m PyInstaller --noconfirm --clean packaging/PDFTools.spec
+      # One owner for the build: the same script users run locally freezes the
+      # app, checks the bundle, smoke-tests it with a PDF and compiles the
+      # installer.
+      - name: Build the installer
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1 -Python python
 
-      - name: Smoke-test the frozen app
+      # Install, use and remove the installer the way a user would. Silent, so
+      # the per-user install needs no UI or administrator rights.
+      - name: Test the installer
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
         run: |
-          $exe = "dist\PDF Tools\PDF Tools.exe"
-          if (-not (Test-Path $exe)) { throw "Missing frozen executable: $exe" }
-          if (-not (Test-Path "dist\PDF Tools\_internal\pdftools\ui\qml\main.qml")) {
-            throw "The app QML files were not bundled."
-          }
-          $qmlDirs = @(
-            "dist\PDF Tools\_internal\PySide6\Qt\qml\QtQuick\Controls\FluentWinUI3",
-            "dist\PDF Tools\_internal\PySide6\qml\QtQuick\Controls\FluentWinUI3"
-          ) | Where-Object { Test-Path $_ }
-          if (-not $qmlDirs) { throw "The Qt Quick Controls modules were not bundled." }
+          $installer = "dist\PDFTools-Setup-${{ steps.version.outputs.value }}.exe"
+          if (-not (Test-Path $installer)) { throw "Missing $installer." }
 
-          # Open a real PDF so the bundled PyMuPDF engine is exercised too.
-          python -c "import pymupdf; d = pymupdf.open(); p = d.new_page(width=595, height=842); p.insert_text((72, 96), 'PDF Tools smoke test', fontsize=20); d.save('smoke.pdf')"
-          $pdf = Join-Path $PWD "smoke.pdf"
+          $app = Join-Path $env:LOCALAPPDATA "Programs\PDF Tools"
+          $exe = Join-Path $app "PDF Tools.exe"
+          $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PDF Tools\PDF Tools.lnk"
+          $openWith = "HKCU:\Software\Classes\PDFTools.Document\shell\open\command"
+          $progIds = "HKCU:\Software\Classes\.pdf\OpenWithProgids"
+
+          $setup = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/TASKS=openwith" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
+          if (-not (Test-Path $exe)) { throw "The installer did not install $exe." }
+          if (-not (Test-Path $shortcut)) { throw "The installer did not create the Start menu shortcut." }
+
+          $shell = New-Object -ComObject WScript.Shell
+          $target = $shell.CreateShortcut($shortcut).TargetPath
+          if ($target -ne $exe) { throw "The Start menu shortcut points to '$target' instead of '$exe'." }
+          if (-not (Test-Path $openWith)) { throw "The installer did not register the Open with command." }
+          if ($null -eq (Get-ItemProperty $progIds -ErrorAction SilentlyContinue)."PDFTools.Document") {
+            throw "The installer did not add PDF Tools to the Open with list."
+          }
+
+          python -c "import pymupdf; d = pymupdf.open(); p = d.new_page(width=595, height=842); p.insert_text((72, 96), 'Installed smoke test', fontsize=20); d.save('installed-smoke.pdf')"
+          $pdf = Join-Path $PWD "installed-smoke.pdf"
           $process = Start-Process -FilePath $exe -ArgumentList "`"$pdf`"" -PassThru
           Start-Sleep -Seconds 12
-          if ($process.HasExited) {
-            throw "The frozen app exited during startup with code $($process.ExitCode)."
-          }
+          if ($process.HasExited) { throw "The installed app exited during startup with code $($process.ExitCode)." }
           Stop-Process -Id $process.Id -Force
-          Write-Host "Frozen app started, opened a PDF and kept its event loop alive."
 
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+          $uninstaller = Join-Path $app "unins000.exe"
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "The uninstaller exited with code $($uninstall.ExitCode)." }
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $exe) { throw "The uninstaller left $exe." }
+          if (Test-Path $shortcut) { throw "The uninstaller left the Start menu shortcut." }
+          if (Test-Path $openWith) { throw "The uninstaller left the Open with registration." }
 
-      - name: Build the installer
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
-          }
-          if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) was not found." }
-          & $iscc "/DAppVersion=${{ steps.version.outputs.value }}" "packaging\windows\PDFTools.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
-          Get-ChildItem "dist\PDFTools-Setup-*.exe" | Format-Table Name, Length
+          Write-Host "Installed, launched and uninstalled PDF Tools."
 
       - name: Upload the installer
         uses: actions/upload-artifact@v4

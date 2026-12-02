@@ -58,7 +58,9 @@ Name: "openwith"; Description: "Add PDF Tools to the ""Open with"" menu for PDF 
 
 [Files]
 Source: "..\..\dist\PDF Tools\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
@@ -72,7 +74,7 @@ Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(
 ; Optional, non-default "Open with" entry for PDFs (the openwith task). This
 ; never changes the user's default PDF application. HKA is HKCU for the
 ; per-user install and HKLM only when the user chooses an all-users install.
-Root: HKA; Subkey: "Software\Classes\PDFTools.Document"; ValueType: string; ValueName: ""; ValueData: "PDF document"; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\PDFTools.Document"; ValueType: string; ValueName: ""; ValueData: "PDF Tools document"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\PDFTools.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\PDFTools.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "PDFTools.Document"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith

@@ -245,7 +245,7 @@ pdftools/
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon (SVG and ICO), Inter font, Mica artwork
 packaging/         PyInstaller spec, Inno Setup script, icon generator, build script
-tests/             engine, bridge, QML and packaging tests (62 tests)
+tests/             engine, bridge, QML and packaging tests (64 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflows (tests and the Windows installer)
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)
@@ -266,13 +266,16 @@ a push to `main` and for every `v*` tag. Each run
 - compiles [`packaging/windows/PDFTools.iss`](packaging/windows/PDFTools.iss) with Inno Setup
   into `PDFTools-Setup-<version>.exe`,
 - installs that installer silently, checks `<LocalAppData>\Programs\PDF Tools`, its Start menu
-  shortcut and its optional Open with entries, launches the installed app with a PDF, then
-  uninstalls it and checks the files, shortcut and registry entries are gone.
+  shortcut, its optional Open with entries and its installed license files, launches the
+  installed app with a PDF, then uninstalls it and checks the files, shortcut, registry entries
+  and license folder are gone.
 
-The same steps live in [`packaging/windows/build-installer.ps1`](packaging/windows/build-installer.ps1),
-which the workflow calls. Pushes to `main` upload the installer as a workflow artifact and
-refresh the rolling [latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest);
-a `v*` tag publishes a versioned release with the same file.
+The build, bundle checks, smoke test and installer compile live in
+[`packaging/windows/build-installer.ps1`](packaging/windows/build-installer.ps1), which the
+workflow calls; the silent install/uninstall test and publishing are workflow steps. Pushes to
+`main` upload the installer as a workflow artifact and refresh the rolling
+[latest build](https://github.com/Pablo1901/pdftools/releases/tag/latest); a `v*` tag publishes a
+versioned release with the same file.
 
 Build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isdl.php)):
 
@@ -284,8 +287,9 @@ The script installs [`requirements-build.txt`](requirements-build.txt), runs PyI
 checks the frozen bundle, smoke-tests it and writes `dist\PDFTools-Setup-<version>.exe`
 (`-SkipSmokeTest` skips the offscreen launch). The script reads the version from
 `pdftools.__version__` and passes it to both PyInstaller and Inno Setup, so a version bump
-is one edit. The installer is per-user and ships `THIRD_PARTY_NOTICES.md` for the bundled
-Qt, PyMuPDF and Python libraries. `packaging/make_icon.py` regenerates
+is one edit. The installer is per-user and ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and
+`licenses/` with the full Qt (LGPL-3.0), PyMuPDF (AGPL-3.0), Pillow, lxml, Inter and Python
+library license texts. `packaging/make_icon.py` regenerates
 `pdftools/assets/app_icon.ico` from the SVG artwork when the icon changes.
 
 The executable is unsigned, so SmartScreen warns on first run. Signing needs a code-signing

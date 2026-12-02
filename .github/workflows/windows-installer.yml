@@ -81,6 +81,9 @@ jobs:
           if ((Get-Item $progIds -ErrorAction SilentlyContinue).Property -notcontains "PDFTools.Document") {
             throw "The installer did not add PDF Tools to the Open with list."
           }
+          foreach ($file in @("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses\LGPL-3.0.txt", "licenses\AGPL-3.0.txt")) {
+            if (-not (Test-Path (Join-Path $app $file))) { throw "The installer did not install $file." }
+          }
 
           python -c "import pymupdf; d = pymupdf.open(); p = d.new_page(width=595, height=842); p.insert_text((72, 96), 'Installed smoke test', fontsize=20); d.save('installed-smoke.pdf')"
           $pdf = Join-Path $PWD "installed-smoke.pdf"
@@ -96,6 +99,7 @@ jobs:
           if (Test-Path $exe) { throw "The uninstaller left $exe." }
           if (Test-Path $shortcut) { throw "The uninstaller left the Start menu shortcut." }
           if (Test-Path $openWith) { throw "The uninstaller left the Open with registration." }
+          if (Test-Path (Join-Path $app "licenses")) { throw "The uninstaller left the license texts." }
 
           Write-Host "Installed, launched and uninstalled PDF Tools."
 

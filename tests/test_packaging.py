@@ -76,6 +76,34 @@ def test_the_workflow_builds_installs_and_publishes_the_installer() -> None:
     assert '"release", "create"' in workflow
 
 
+def test_license_texts_ship_with_the_installer() -> None:
+    licenses = ROOT / "licenses"
+    expected = (
+        "AGPL-3.0.txt",
+        "LGPL-3.0.txt",
+        "Pillow.txt",
+        "MIT-python-docx.txt",
+        "MIT-python-pptx.txt",
+        "MIT-openpyxl.txt",
+        "MIT-et_xmlfile.txt",
+        "BSD-3-Clause-lxml.txt",
+        "OFL-1.1-Inter.txt",
+    )
+    for name in expected:
+        path = licenses / name
+        assert path.is_file(), f"missing license text: {name}"
+        assert path.stat().st_size > 500, f"suspiciously short license text: {name}"
+
+    notices = _read(ROOT / "THIRD_PARTY_NOTICES.md")
+    assert "licenses/LGPL-3.0.txt" in notices
+    assert "licenses/AGPL-3.0.txt" in notices
+
+    iss = _read(PACKAGING / "windows" / "PDFTools.iss")
+    assert 'Source: "..\\..\\LICENSE"' in iss
+    assert 'Source: "..\\..\\licenses\\*"' in iss
+    assert 'DestDir: "{app}\\licenses"' in iss
+
+
 def test_the_build_script_checks_the_frozen_bundle() -> None:
     script = _read(PACKAGING / "windows" / "build-installer.ps1")
     assert "packaging\\PDFTools.spec" in script

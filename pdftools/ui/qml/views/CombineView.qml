@@ -15,15 +15,15 @@ Item {
 
     function kindColour(kind) {
         if (kind === "PDF")
-            return "#C42B1C"
+            return Theme.dark ? "#FF8B7E" : "#C42B1C"
         if (kind === "Word")
-            return "#185ABD"
+            return Theme.dark ? "#7EB6FF" : "#185ABD"
         if (kind === "PowerPoint")
-            return "#C43E1C"
+            return Theme.dark ? "#FF9A7A" : "#C43E1C"
         if (kind === "Excel")
-            return "#107C41"
+            return Theme.dark ? "#7CD99A" : "#107C41"
         if (kind === "Image")
-            return "#0F7B0F"
+            return Theme.dark ? "#8BDB8B" : "#0F7B0F"
         return Theme.textSecondary
     }
 

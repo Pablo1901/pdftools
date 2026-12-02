@@ -7,8 +7,8 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QSettings, QUrl, Signal, Slot
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Property, QObject, QSettings, Qt, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QGuiApplication
 
 from pdftools import __version__
 from pdftools.core.combine import (
@@ -36,13 +36,17 @@ from pdftools.core.markup import (
     add_signature_ink,
     add_text,
     add_text_markup,
+    add_text_markup_lines,
     delete_annotation,
+    erase_ink,
+    ink_hits,
     list_annotations,
     render_signature_image,
 )
 from pdftools.core.redaction import apply_redactions, count_marked_redactions, mark_redaction
 from pdftools.core.security import ProtectOptions, save_protected, save_unprotected
 from pdftools.core.session import EditSession
+from pdftools.core.text import TextSelection, Word, page_words, select_text
 
 _KIND_LABELS = {
     ".pdf": "PDF",
@@ -103,6 +107,8 @@ class EditorBridge(QObject):
     stateChanged = Signal()
     pagesChanged = Signal()
     documentChanged = Signal()
+    darkModeChanged = Signal()
+    textSelectionChanged = Signal()
     pageChanged = Signal()
     zoomChanged = Signal()
     searchChanged = Signal()
@@ -130,6 +136,10 @@ class EditorBridge(QObject):
         self._busy = False
         self._settings = QSettings("PDFTools", "PDF Tools") if persist_settings else None
         self._recent: list[str] = []
+        self._dark = self._load_dark_mode()
+        self._text_selection: TextSelection | None = None
+        self._selection_page = -1
+        self._word_cache: dict[int, tuple[int, list[Word]]] = {}
         self._load_recent()
 
     # ------------------------------------------------------------------ utils
@@ -145,6 +155,57 @@ class EditorBridge(QObject):
         if text.startswith("file:"):
             return Path(QUrl(text).toLocalFile())
         return Path(text)
+
+    @Slot(str, result=str)
+    def localPath(self, value: str) -> str:
+        """Normalize a dropped URL or relative path for comparisons."""
+
+        if not str(value or "").strip():
+            return ""
+        target = self._path(value)
+        try:
+            return str(target.expanduser().resolve())
+        except Exception:
+            return str(target)
+
+    def _load_dark_mode(self) -> bool:
+        """Restore the theme, following the operating system on first launch."""
+
+        if not self._settings:
+            return False
+        try:
+            if self._settings.contains("darkMode"):
+                value = self._settings.value("darkMode", False)
+                if isinstance(value, str):
+                    return value.strip().lower() in {"1", "true", "yes", "on", "dark"}
+                return bool(value)
+            hints = QGuiApplication.styleHints()
+            if hasattr(hints, "colorScheme"):
+                return hints.colorScheme() == Qt.ColorScheme.Dark
+        except Exception:
+            pass
+        return False
+
+    def _clear_text_selection(self) -> None:
+        if self._text_selection is None and self._selection_page < 0:
+            return
+        self._text_selection = None
+        self._selection_page = -1
+        self.textSelectionChanged.emit()
+
+    def _page_words(self, page: int) -> list[Word]:
+        """Extract words once per page and revision, then reuse the boxes."""
+
+        doc = self.session.doc
+        if doc is None:
+            return []
+        index = max(0, min(int(page), doc.page_count - 1))
+        cached = self._word_cache.get(index)
+        if cached is not None and cached[0] == self.session.revision:
+            return cached[1]
+        words = page_words(doc, index)
+        self._word_cache[index] = (self.session.revision, words)
+        return words
 
     def _load_recent(self) -> None:
         if not self._settings:
@@ -199,6 +260,8 @@ class EditorBridge(QObject):
         self._current_page = 0
         self._zoom = 1.0
         self._search = []
+        self._clear_text_selection()
+        self._word_cache.clear()
         self._refresh()
         self.pagesChanged.emit()
         self._remember(path)
@@ -319,6 +382,22 @@ class EditorBridge(QObject):
     def searchResults(self) -> list[dict[str, object]]:
         return self._search
 
+    @Property("QVariantList", notify=textSelectionChanged)
+    def textSelectionRects(self) -> list[dict[str, float]]:
+        if self._text_selection is None or self._selection_page != self._current_page:
+            return []
+        return [box.to_dict() for box in self._text_selection.boxes]
+
+    @Property(str, notify=textSelectionChanged)
+    def selectedText(self) -> str:
+        if self._text_selection is None:
+            return ""
+        return self._text_selection.text
+
+    @Property(bool, notify=textSelectionChanged)
+    def hasTextSelection(self) -> bool:
+        return self._text_selection is not None and bool(self._text_selection.boxes)
+
     @Property(float, notify=zoomChanged)
     def zoom(self) -> float:
         return self._zoom
@@ -413,6 +492,24 @@ class EditorBridge(QObject):
             self._busy = value
             self.busyChanged.emit()
 
+    @Property(bool, notify=darkModeChanged)
+    def darkMode(self) -> bool:
+        return self._dark
+
+    @Slot(bool)
+    def setDarkMode(self, value: bool) -> None:
+        value = bool(value)
+        if value == self._dark:
+            return
+        self._dark = value
+        if self._settings:
+            self._settings.setValue("darkMode", value)
+        self.darkModeChanged.emit()
+
+    @Slot()
+    def toggleDarkMode(self) -> None:
+        self.setDarkMode(not self._dark)
+
     @Property(str, constant=True)
     def appVersion(self) -> str:
         return __version__
@@ -498,6 +595,8 @@ class EditorBridge(QObject):
         self._zoom = 1.0
         self._search = []
         self._pending_open = None
+        self._clear_text_selection()
+        self._word_cache.clear()
         self._refresh()
         self.pagesChanged.emit()
         self.documentChanged.emit()
@@ -515,6 +614,8 @@ class EditorBridge(QObject):
             self._annotations = []
             self._forms = []
             self._redactions = 0
+            self._clear_text_selection()
+            self._word_cache.clear()
         self.pagesChanged.emit()
         self.searchChanged.emit()
         self.documentChanged.emit()
@@ -545,6 +646,7 @@ class EditorBridge(QObject):
         if index == self._current_page:
             return
         self._current_page = index
+        self._clear_text_selection()
         self.pageChanged.emit()
         self.stateChanged.emit()
 
@@ -586,6 +688,7 @@ class EditorBridge(QObject):
                     raise
                 self.session.touch()
                 self._clamp_page()
+                self._clean_word_cache()
                 self._refresh()
         except Exception as exc:
             self._error("Could not apply change", exc)
@@ -745,6 +848,7 @@ class EditorBridge(QObject):
                 self._clamp_page()
                 self._refresh()
         if changed:
+            self._clear_text_selection()
             self.pagesChanged.emit()
             self._info("Undone", "The last change was undone.", "info")
             self.stateChanged.emit()
@@ -759,6 +863,7 @@ class EditorBridge(QObject):
                 self._clamp_page()
                 self._refresh()
         if changed:
+            self._clear_text_selection()
             self.pagesChanged.emit()
             self._info("Redone", "The change was restored.", "info")
             self.stateChanged.emit()
@@ -1134,6 +1239,11 @@ class EditorBridge(QObject):
 
         return self._run_edit(action, ("Details updated", "Document information was saved."))
 
+    def _clean_word_cache(self) -> None:
+        """Drop extraction caches, keeping only the current page after an edit."""
+
+        self._word_cache.clear()
+
     # ------------------------------------------------------------------ search
     @Slot(str, result=int)
     def search(self, query: str) -> int:
@@ -1151,6 +1261,171 @@ class EditorBridge(QObject):
     def clearSearch(self) -> None:
         self._search = []
         self.searchChanged.emit()
+
+    # -------------------------------------------------------------- text tools
+    @Slot(int, float, float, float, float, result=int)
+    def selectText(
+        self,
+        page: int,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> int:
+        """Update the live cursor selection; returns the number of words."""
+
+        if self.session.doc is None:
+            return 0
+        page = max(0, min(int(page), self.session.doc.page_count - 1))
+        selection = select_text(
+            self._page_words(page),
+            float(start_x),
+            float(start_y),
+            float(end_x),
+            float(end_y),
+        )
+        if selection.empty:
+            self._text_selection = None
+            self._selection_page = -1
+        else:
+            self._text_selection = selection
+            self._selection_page = page
+        self.textSelectionChanged.emit()
+        return selection.word_count
+
+    @Slot()
+    def clearTextSelection(self) -> None:
+        self._clear_text_selection()
+
+    @Slot(result=bool)
+    def copyTextSelection(self) -> bool:
+        text = self.selectedText.strip()
+        if not text:
+            return False
+        try:
+            QGuiApplication.clipboard().setText(self.selectedText)
+        except Exception as exc:
+            self._error("Could not copy text", exc)
+            return False
+        count = len(text)
+        self._info("Copied", f"{count} character{'s' if count != 1 else ''} copied.", "success")
+        return True
+
+    @Slot(str, str, result=bool)
+    def highlightTextSelection(self, color: str, kind: str = "highlight") -> bool:
+        """Mark the current cursor selection with whole-line annotations."""
+
+        selection = self._text_selection
+        if selection is None or not selection.boxes:
+            self._info("Select text first", "Drag across text, then mark the selection.", "info")
+            return False
+        page = self._selection_page
+        boxes = list(selection.boxes)
+
+        def action() -> None:
+            add_text_markup_lines(
+                self.session.require_document(),
+                page,
+                boxes,
+                kind=kind,
+                color=_rgb(color, (1.0, 0.85, 0.2)),
+            )
+
+        if not self._run_edit(action, ("Marked", "The selected text was marked.")):
+            return False
+        self._clear_text_selection()
+        return True
+
+    @Slot(int, float, float, float, float, str, str, result=bool)
+    def markText(
+        self,
+        page: int,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+        kind: str,
+        color: str,
+    ) -> bool:
+        """Snap a marker drag to text lines, or fall back to a rectangle."""
+
+        if self.session.doc is None:
+            return False
+        page = max(0, min(int(page), self.session.doc.page_count - 1))
+        selection = select_text(
+            self._page_words(page),
+            float(start_x),
+            float(start_y),
+            float(end_x),
+            float(end_y),
+        )
+        if selection.boxes:
+            boxes = list(selection.boxes)
+
+            def mark_lines() -> None:
+                add_text_markup_lines(
+                    self.session.require_document(),
+                    page,
+                    boxes,
+                    kind=kind,
+                    color=_rgb(color, (1.0, 0.85, 0.2)),
+                )
+
+            return self._run_edit(mark_lines)
+
+        width = abs(float(end_x) - float(start_x))
+        height = abs(float(end_y) - float(start_y))
+        if width < 3 or height < 3:
+            return False
+        box = Box(
+            min(float(start_x), float(end_x)),
+            min(float(start_y), float(end_y)),
+            width,
+            height,
+        )
+
+        def mark_area() -> None:
+            add_text_markup(
+                self.session.require_document(),
+                page,
+                box,
+                kind=kind,
+                color=_rgb(color, (1.0, 0.85, 0.2)),
+            )
+
+        return self._run_edit(mark_area)
+
+    @Slot(int, str, float, result=int)
+    def eraseInk(self, page: int, points_json: str, radius: float) -> int:
+        """Delete ink strokes touched by an eraser drag."""
+
+        if self.session.doc is None:
+            return 0
+        try:
+            raw = json.loads(points_json or "[]")
+            points = [
+                (float(point[0]), float(point[1]))
+                for point in raw
+                if isinstance(point, (list, tuple)) and len(point) >= 2
+            ]
+        except Exception as exc:
+            self._error("Could not read the eraser path", exc)
+            return 0
+        if not points:
+            return 0
+        page = max(0, min(int(page), self.session.doc.page_count - 1))
+        hits = ink_hits(self.session.doc, page, points, float(radius))
+        if not hits:
+            return 0
+        erased = 0
+
+        def action() -> None:
+            nonlocal erased
+            erased = erase_ink(self.session.require_document(), page, hits)
+
+        if self._run_edit(action):
+            self._clear_text_selection()
+        return erased
 
     # ------------------------------------------------------------------ export
     @Slot(str, float, result=bool)

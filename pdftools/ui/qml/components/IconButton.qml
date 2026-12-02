@@ -45,6 +45,9 @@ Item {
         color: root.checked || root.accent ? Theme.accent : (root.danger ? Theme.danger : Theme.text)
     }
 
+    scale: mouse.pressed ? 0.94 : 1.0
+    Behavior on scale { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }
+
     MouseArea {
         id: mouse
         anchors.fill: parent

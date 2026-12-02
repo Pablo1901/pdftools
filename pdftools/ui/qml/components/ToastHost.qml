@@ -46,9 +46,14 @@ Item {
                 border.color: kind === "error" ? Theme.alpha(Theme.danger, 0.35)
                                                 : (kind === "success" ? Theme.alpha(Theme.success, 0.32) : Theme.strokeStrong)
                 opacity: 0
+                transform: Translate { id: shift; y: 10 }
 
-                Component.onCompleted: reveal.start()
+                Component.onCompleted: {
+                    reveal.start()
+                    revealY.start()
+                }
                 NumberAnimation { id: reveal; target: card; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { id: revealY; target: shift; property: "y"; to: 0; duration: 220; easing.type: Easing.OutCubic }
 
                 Timer {
                     interval: card.kind === "error" ? 6500 : 3800

@@ -37,7 +37,7 @@ Item {
                     radius: 12
                     color: modelData
                     border.width: 1
-                    border.color: "#22000000"
+                    border.color: Theme.dark ? "#40FFFFFF" : "#22000000"
                 }
 
                 Rectangle {

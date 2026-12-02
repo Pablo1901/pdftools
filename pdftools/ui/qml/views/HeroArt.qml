@@ -138,9 +138,9 @@ Item {
         width: 160
         height: 40
         radius: 20
-        color: "#FFFFFF"
+        color: Theme.dialog
         border.width: 1
-        border.color: "#1F000000"
+        border.color: Theme.stroke
 
         Row {
             anchors.centerIn: parent
@@ -166,14 +166,14 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             name: "check"
             size: 12
-            color: "#FFFFFF"
+            color: Theme.accentContrast
             strokeWidth: 2
         }
         Text {
             x: 30
             anchors.verticalCenter: parent.verticalCenter
             text: "Signed"
-            color: "#FFFFFF"
+            color: Theme.accentContrast
             font.family: Theme.fontFamily
             font.pixelSize: 11
             font.weight: Font.DemiBold

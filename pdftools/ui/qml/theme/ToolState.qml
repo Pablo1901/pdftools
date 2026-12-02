@@ -20,6 +20,7 @@ QtObject {
     property color textColor: "#1B1B1B"
     property color inkColor: "#1B1B1B"
     property real inkWidth: 2.2
+    property real eraserRadius: 16
     property color markupColor: "#FFD84D"
     property color shapeColor: "#005FB8"
     property real shapeWidth: 2
@@ -56,9 +57,11 @@ QtObject {
 
     property var toolInfo: ({
         select: ["Select", "Click an annotation to inspect or remove it."],
-        text: ["Text", "Drag a box on the page, then type your text."],
+        "select-text": ["Select text", "Drag across text to select it, then highlight or copy."],
+        text: ["Text box", "Drag a box on the page, then type your text."],
         pen: ["Draw", "Draw freehand with the mouse or a pen."],
-        highlight: ["Highlight", "Drag across text to highlight it."],
+        eraser: ["Eraser", "Drag over ink to erase whole strokes."],
+        highlight: ["Highlight", "Drag across text to mark it, or drag anywhere for a freeform highlight."],
         underline: ["Underline", "Drag across text to underline it."],
         strikeout: ["Strike out", "Drag across text to strike it out."],
         shape: ["Shape", "Drag to draw the selected shape."],

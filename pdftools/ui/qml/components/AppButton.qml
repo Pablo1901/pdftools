@@ -31,12 +31,12 @@ Item {
         radius: Theme.radiusSmall + 1
         color: {
             if (root.danger)
-                return mouse.pressed ? Theme.darken(Theme.danger, 0.12) : (mouse.containsMouse ? Theme.lighten(Theme.danger, 0.08) : Theme.danger)
+                return mouse.pressed ? Theme.darken(Theme.dangerSolid, 0.12) : (mouse.containsMouse ? Theme.lighten(Theme.dangerSolid, 0.08) : Theme.dangerSolid)
             if (root.primary)
                 return mouse.pressed ? Theme.accentPressed : (mouse.containsMouse ? Theme.accentHover : Theme.accent)
             if (root.subtle)
                 return mouse.pressed ? Theme.pressed : (mouse.containsMouse ? Theme.hover : "transparent")
-            return mouse.containsMouse ? "#FFFFFF" : Theme.surfaceAlt
+            return mouse.containsMouse ? Theme.surfaceSolid : Theme.surfaceAlt
         }
         border.width: (root.primary || root.danger || root.subtle) ? 0 : 1
         border.color: mouse.pressed ? Theme.strokeStrong : Theme.stroke
@@ -72,6 +72,9 @@ Item {
             elide: Text.ElideRight
         }
     }
+
+    scale: mouse.pressed ? 0.985 : 1.0
+    Behavior on scale { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }
 
     MouseArea {
         id: mouse

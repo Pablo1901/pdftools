@@ -35,11 +35,18 @@ Item {
             if (!w)
                 return
             if (root.closeButton) {
-                w.close()
+                if (w.animateClose)
+                    w.animateClose()
+                else
+                    w.close()
             } else if (root.icon === "maximize" || root.icon === "restore") {
-                w.visibility = (w.visibility === Window.Maximized) ? Window.Windowed : Window.Maximized
+                if (w.toggleMaximizeAnimated)
+                    w.toggleMaximizeAnimated()
             } else {
-                w.showMinimized()
+                if (w.animateMinimize)
+                    w.animateMinimize()
+                else
+                    w.showMinimized()
             }
         }
     }

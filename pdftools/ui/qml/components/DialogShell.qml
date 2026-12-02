@@ -35,7 +35,7 @@ Popup {
     }
 
     Overlay.modal: Rectangle {
-        color: "#59000000"
+        color: Theme.dark ? "#A6000000" : "#59000000"
         Behavior on opacity { NumberAnimation { duration: Theme.duration } }
     }
 

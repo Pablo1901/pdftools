@@ -199,6 +199,70 @@ def add_text_markup(
             pass
 
 
+def _markup_quad(page: pymupdf.Page, box: Box) -> pymupdf.Quad:
+    """Build a page-space quad for a display-space text line."""
+
+    matrix = page.derotation_matrix
+    # Quad order is upper-left, upper-right, lower-left, lower-right.
+    corners = (
+        pymupdf.Point(box.x, box.y),
+        pymupdf.Point(box.x1, box.y),
+        pymupdf.Point(box.x, box.y1),
+        pymupdf.Point(box.x1, box.y1),
+    )
+    points = [corner * matrix for corner in corners]
+    return pymupdf.Quad(points[0], points[1], points[2], points[3])
+
+
+def add_text_markup_lines(
+    doc: PdfDocument,
+    page_index: int,
+    boxes: list[Box] | tuple[Box, ...],
+    *,
+    kind: str = "highlight",
+    color: Color = (1.0, 0.86, 0.28),
+    opacity: float = 0.45,
+) -> int:
+    """Mark whole text lines, one annotation per line.
+
+    Quads are used instead of rectangles so highlights, underlines and
+    strikeouts follow the text on rotated pages too. Returns the number of
+    line annotations that were created.
+    """
+
+    page = doc.page(page_index)
+    kinds = {
+        "highlight": page.add_highlight_annot,
+        "underline": page.add_underline_annot,
+        "strikeout": page.add_strikeout_annot,
+    }
+    factory = kinds.get(kind.lower(), page.add_highlight_annot)
+    created = 0
+    for box in boxes:
+        if box.width < 0.8 or box.height < 0.8:
+            continue
+        try:
+            annot = factory(quads=_markup_quad(page, box))
+        except Exception:
+            annot = None
+        if annot is None:
+            continue
+        try:
+            annot.set_colors(stroke=color)
+        except Exception:
+            pass
+        if kind.lower() == "highlight" and opacity < 1.0:
+            try:
+                annot.set_opacity(opacity)
+            except Exception:
+                pass
+        annot.update()
+        created += 1
+    if not created:
+        raise PdfToolsError("That text cannot be marked.")
+    return created
+
+
 def add_shape(
     doc: PdfDocument,
     page_index: int,
@@ -443,6 +507,118 @@ def delete_annotation(doc: PdfDocument, page_index: int, xref: int) -> bool:
     return False
 
 
+def _segment_distance_sq(
+    px: float,
+    py: float,
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+) -> float:
+    """Squared distance from a point to a line segment."""
+
+    dx = bx - ax
+    dy = by - ay
+    length_sq = dx * dx + dy * dy
+    if length_sq <= 0.0:
+        return (px - ax) ** 2 + (py - ay) ** 2
+    t = ((px - ax) * dx + (py - ay) * dy) / length_sq
+    t = max(0.0, min(1.0, t))
+    return (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2
+
+
+def ink_hits(
+    doc: PdfDocument,
+    page_index: int,
+    points: list[tuple[float, float]],
+    radius: float = 12.0,
+) -> list[int]:
+    """Xrefs of ink strokes touched by the eraser path.
+
+    ``points`` and ``radius`` are in display coordinates. Distance is measured
+    against the actual stroke segments, not the annotation's bounding box, so
+    a diagonal stroke does not erase everything inside its box. The whole
+    stroke is still returned: PDF ink annotations are erased as complete
+    objects.
+    """
+
+    page = doc.page(page_index)
+    radius = max(1.0, float(radius))
+    samples = [(float(x), float(y)) for x, y in points]
+    if not samples:
+        return []
+    matrix = page.rotation_matrix
+    hits: list[int] = []
+    for annot in page.annots():
+        if _annot_kind(annot) != "Ink":
+            continue
+        try:
+            reach = radius + max(1.0, float(annot.border.get("width", 1.0))) / 2.0
+        except Exception:
+            reach = radius + 1.0
+        reach_sq = reach * reach
+
+        strokes: list[list[tuple[float, float]]] = []
+        try:
+            for raw_stroke in annot.vertices or []:
+                stroke: list[tuple[float, float]] = []
+                for raw_point in raw_stroke:
+                    point = pymupdf.Point(float(raw_point[0]), float(raw_point[1])) * matrix
+                    stroke.append((point.x, point.y))
+                if stroke:
+                    strokes.append(stroke)
+        except Exception:
+            strokes = []
+
+        hit = False
+        for x, y in samples:
+            if hit:
+                break
+            if strokes:
+                for stroke in strokes:
+                    if len(stroke) == 1:
+                        dx = x - stroke[0][0]
+                        dy = y - stroke[0][1]
+                        if dx * dx + dy * dy <= reach_sq:
+                            hit = True
+                            break
+                    else:
+                        for index in range(len(stroke) - 1):
+                            ax, ay = stroke[index]
+                            bx, by = stroke[index + 1]
+                            if _segment_distance_sq(x, y, ax, ay, bx, by) <= reach_sq:
+                                hit = True
+                                break
+                    if hit:
+                        break
+            else:
+                # Very old or malformed ink without vertices: keep the eraser
+                # useful by falling back to the annotation box.
+                box = page_rect_to_box(page, annot.rect)
+                dx = max(box.x - x, 0.0, x - box.x1)
+                dy = max(box.y - y, 0.0, y - box.y1)
+                if dx * dx + dy * dy <= reach_sq:
+                    hit = True
+        if hit:
+            hits.append(int(annot.xref))
+    return hits
+
+
+def erase_ink(doc: PdfDocument, page_index: int, xrefs: list[int]) -> int:
+    """Delete the ink annotations with the given xrefs; returns the count."""
+
+    page = doc.page(page_index)
+    wanted = {int(value) for value in xrefs}
+    if not wanted:
+        return 0
+    removed = 0
+    for annot in list(page.annots()):
+        if int(annot.xref) in wanted:
+            page.delete_annot(annot)
+            removed += 1
+    return removed
+
+
 def rgb_from_hex(value: str) -> Color:
     try:
         red, green, blue = ImageColor.getrgb(value)[:3]
@@ -461,8 +637,11 @@ __all__ = [
     "add_signature_ink",
     "add_text",
     "add_text_markup",
+    "add_text_markup_lines",
     "count_redactions",
     "delete_annotation",
+    "erase_ink",
+    "ink_hits",
     "list_annotations",
     "render_signature_image",
     "rgb_from_hex",

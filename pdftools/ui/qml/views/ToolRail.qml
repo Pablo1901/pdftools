@@ -29,7 +29,7 @@ Rectangle {
         property string label: "Select"
         property string toolName: "select"
         width: 56
-        height: 54
+        height: 46
         opacity: enabled ? 1 : 0.4
 
         readonly property bool active: ToolState.tool === rail.toolName
@@ -58,7 +58,7 @@ Rectangle {
 
             Icon {
                 name: rail.icon
-                size: 20
+                size: 19
                 color: rail.active ? Theme.accent : Theme.text
                 anchors.horizontalCenter: parent.horizontalCenter
             }
@@ -91,13 +91,15 @@ Rectangle {
 
     Column {
         anchors.top: parent.top
-        anchors.topMargin: 8
+        anchors.topMargin: 4
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 1
+        spacing: 0
 
         RailButton { icon: "cursor"; label: "Select"; toolName: "select" }
-        RailButton { icon: "text"; label: "Text"; toolName: "text" }
+        RailButton { icon: "select-text"; label: "Text"; toolName: "select-text" }
+        RailButton { icon: "text"; label: "Type"; toolName: "text" }
         RailButton { icon: "pen"; label: "Draw"; toolName: "pen" }
+        RailButton { icon: "eraser"; label: "Erase"; toolName: "eraser" }
         RailButton { icon: "highlight"; label: "Mark"; toolName: "highlight" }
         RailButton { icon: "square"; label: "Shape"; toolName: "shape" }
         RailButton { icon: "note"; label: "Note"; toolName: "note" }

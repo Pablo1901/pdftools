@@ -11,7 +11,19 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    Property,
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QPoint,
+    QRect,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QPalette
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -56,6 +68,21 @@ class AppEnvironment(QObject):
     def platform(self) -> str:
         return sys.platform
 
+    @Slot(int, int, bool, result=QRect)
+    def screenRect(self, x: int, y: int, full: bool) -> QRect:
+        """Geometry (or work area) of the screen under a window point.
+
+        Window.screen in QML exposes sizes but not a geometry object, and the
+        work-area origin matters when the Windows taskbar is on the left or top.
+        """
+
+        screen = QGuiApplication.screenAt(QPoint(int(x), int(y)))
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return QRect(int(x), int(y), 1400, 900)
+        return screen.geometry() if full else screen.availableGeometry()
+
 
 def _install_font() -> str:
     path = font_path()
@@ -69,8 +96,26 @@ def _install_font() -> str:
     return family
 
 
-def _light_palette() -> QPalette:
+def _palette(dark: bool = False) -> QPalette:
+    """The application palette, used by native menus, pickers and popups."""
+
     palette = QPalette()
+    if dark:
+        palette.setColor(QPalette.ColorRole.Window, QColor("#202020"))
+        palette.setColor(QPalette.ColorRole.WindowText, QColor("#FFFFFF"))
+        palette.setColor(QPalette.ColorRole.Base, QColor("#2C2C2C"))
+        palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#262626"))
+        palette.setColor(QPalette.ColorRole.Text, QColor("#FFFFFF"))
+        palette.setColor(QPalette.ColorRole.Button, QColor("#2C2C2C"))
+        palette.setColor(QPalette.ColorRole.ButtonText, QColor("#FFFFFF"))
+        palette.setColor(QPalette.ColorRole.BrightText, QColor("#FF99A4"))
+        palette.setColor(QPalette.ColorRole.Highlight, QColor("#4CC2FF"))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#08131C"))
+        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#2C2C2C"))
+        palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#FFFFFF"))
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#9A9A9A"))
+        palette.setColor(QPalette.ColorRole.Link, QColor("#4CC2FF"))
+        return palette
     palette.setColor(QPalette.ColorRole.Window, QColor("#F3F4F7"))
     palette.setColor(QPalette.ColorRole.WindowText, QColor("#1B1B1B"))
     palette.setColor(QPalette.ColorRole.Base, QColor("#FFFFFF"))
@@ -86,6 +131,17 @@ def _light_palette() -> QPalette:
     palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#8A8A8A"))
     palette.setColor(QPalette.ColorRole.Link, QColor("#005FB8"))
     return palette
+
+
+def _apply_color_scheme(application: QGuiApplication, dark: bool) -> None:
+    """Tell Qt about the scheme so controls and native dialogs match it."""
+
+    try:
+        hints = application.styleHints()
+        if hasattr(hints, "setColorScheme"):
+            hints.setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
+    except Exception:
+        pass
 
 
 _DLL_HANDLES: list[object] = []
@@ -131,7 +187,11 @@ def _prepare_windows_qt_dlls() -> None:
         pass
 
 
-def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplicationEngine, EditorBridge, AppEnvironment]:
+def build_application(
+    argv: list[str],
+    *,
+    persist_settings: bool = True,
+) -> tuple[QGuiApplication, QQmlApplicationEngine, EditorBridge, AppEnvironment]:
     """Create the app, engine, bridge and loaded QML root (without showing it)."""
 
     _prepare_windows_qt_dlls()
@@ -156,26 +216,30 @@ def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplication
 
     family = _install_font()
     application.setFont(QFont(family, 9))
-    application.setPalette(_light_palette())
     icon = icon_path()
     if icon.exists():
         application.setWindowIcon(QIcon(str(icon)))
 
-    try:
-        hints = application.styleHints()
-        if hasattr(hints, "setColorScheme"):
-            hints.setColorScheme(application.styleHints().colorScheme())
-    except Exception:
-        pass
-
-    engine = QQmlApplicationEngine()
+    # Parenting both to the application keeps the bridge alive while the QML
+    # engine tears its scene down at shutdown; otherwise bindings can evaluate
+    # against a deleted bridge and flood the console with null warnings.
+    engine = QQmlApplicationEngine(application)
     engine.setOutputWarningsToStandardError(True)
 
-    bridge = EditorBridge()
+    bridge = EditorBridge(parent=application, persist_settings=persist_settings)
+    application.setPalette(_palette(bridge.darkMode))
+    _apply_color_scheme(application, bridge.darkMode)
+
+    def sync_theme() -> None:
+        application.setPalette(_palette(bridge.darkMode))
+        _apply_color_scheme(application, bridge.darkMode)
+
+    bridge.darkModeChanged.connect(sync_theme)
+
     provider = PageImageProvider(bridge)
     engine.addImageProvider("pdftools", provider)
 
-    environment = AppEnvironment(family)
+    environment = AppEnvironment(family, parent=application)
     context = engine.rootContext()
     context.setContextProperty("bridge", bridge)
     context.setContextProperty("AppEnv", environment)
@@ -193,8 +257,8 @@ def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplication
     return application, engine, bridge, environment
 
 
-def _apply_windows_backdrop(window: QQuickWindow) -> bool:
-    """Enable the Windows 11 Mica system backdrop and rounded corners."""
+def _apply_windows_backdrop(window: QQuickWindow, dark: bool = False) -> bool:
+    """Enable the Windows 11 Mica backdrop, corners and matching title bar."""
 
     if sys.platform != "win32":
         return False
@@ -224,9 +288,11 @@ def _apply_windows_backdrop(window: QQuickWindow) -> bool:
         corners = ctypes.c_int(2)
         dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corners), ctypes.sizeof(corners))
 
-        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20, light mode
-        dark = ctypes.c_int(0)
-        dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        immersive = ctypes.c_int(1 if dark else 0)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(immersive), ctypes.sizeof(immersive)
+        )
 
         margins = Margins(-1, -1, -1, -1)
         dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
@@ -261,15 +327,28 @@ def main(argv: list[str] | None = None) -> int:
     window = engine.rootObjects()[0]
     if isinstance(window, QQuickWindow):
         window.show()
-        if _apply_windows_backdrop(window):
+        if _apply_windows_backdrop(window, bridge.darkMode):
             environment.set_mica(True)
             window.setColor(QColor(0, 0, 0, 0))
+
+        def sync_backdrop() -> None:
+            if _apply_windows_backdrop(window, bridge.darkMode):
+                environment.set_mica(True)
+                window.setColor(QColor(0, 0, 0, 0))
+
+        bridge.darkModeChanged.connect(sync_backdrop)
 
     if args.file:
         target = Path(args.file).expanduser()
         QTimer.singleShot(80, lambda: bridge.openDocument(str(target)))
 
-    return application.exec()
+    exit_code = application.exec()
+    # Tear the QML scene down while the application is still alive. Popup
+    # windows and scene-graph animations otherwise outlive it and Qt warns or
+    # crashes while Python releases the last wrappers at interpreter shutdown.
+    engine.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return exit_code
 
 
 __all__ = ["AppEnvironment", "build_application", "main"]

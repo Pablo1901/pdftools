@@ -76,7 +76,7 @@ Item {
             width: 18
             height: 18
             radius: 9
-            color: "#FFFFFF"
+            color: Theme.dark ? "#454545" : "#FFFFFF"
             border.width: 1
             border.color: Theme.strokeStrong
             Rectangle {

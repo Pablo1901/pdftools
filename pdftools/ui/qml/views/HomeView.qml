@@ -29,6 +29,10 @@ Item {
         contentWidth: width
         contentHeight: body.implicitHeight + 64
         boundsBehavior: Flickable.StopAtBounds
+        opacity: 0
+
+        Component.onCompleted: intro.start()
+        NumberAnimation { id: intro; target: flick; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -42,7 +46,7 @@ Item {
             // ------------------------------------------------------- hero
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 268
+                implicitHeight: 286
                 radius: 20
                 color: Theme.surfaceAlt
                 border.width: 1
@@ -52,9 +56,9 @@ Item {
                     anchors.fill: parent
                     radius: parent.radius
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#F7FBFF" }
-                        GradientStop { position: 0.55; color: "#F1F7FE" }
-                        GradientStop { position: 1.0; color: "#EAF2FC" }
+                        GradientStop { position: 0.0; color: Theme.dark ? "#1E2A36" : "#F7FBFF" }
+                        GradientStop { position: 0.55; color: Theme.dark ? "#1A2531" : "#F1F7FE" }
+                        GradientStop { position: 1.0; color: Theme.dark ? "#16202A" : "#EAF2FC" }
                     }
                     opacity: 0.85
                 }
@@ -71,30 +75,6 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         spacing: 10
-
-                        Rectangle {
-                            height: 22
-                            width: badgeRow.implicitWidth + 18
-                            radius: 11
-                            color: "#FFFFFF"
-                            border.width: 1
-                            border.color: Theme.alpha(Theme.accent, 0.18)
-                            Row {
-                                id: badgeRow
-                                anchors.centerIn: parent
-                                spacing: 5
-                                Rectangle { width: 6; height: 6; radius: 3; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                                Text {
-                                    text: "Windows 11 Fluent · Mica"
-                                    color: Theme.accent
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 9
-                                    font.weight: Font.DemiBold
-                                    font.letterSpacing: 0.3
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                            }
-                        }
 
                         Text {
                             Layout.fillWidth: true
@@ -141,6 +121,15 @@ Item {
                                 implicitHeight: 38
                                 onClicked: root.combineRequested()
                             }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Tip: drop PDFs, images or Office files anywhere to combine them."
+                            color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.sizeCaption
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -192,9 +181,10 @@ Item {
                         width: parent.cellWidth
                         height: 74
                         radius: Theme.radius
-                        color: recentMouse.containsMouse ? "#FFFFFF" : Theme.surfaceAlt
+                        color: recentMouse.containsMouse ? Theme.surfaceSolid : Theme.surfaceAlt
                         border.width: 1
                         border.color: recentMouse.containsMouse ? Theme.alpha(Theme.accent, 0.35) : Theme.stroke
+                        Behavior on color { ColorAnimation { duration: Theme.durationFast } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -206,7 +196,7 @@ Item {
                                 width: 38
                                 height: 38
                                 radius: 8
-                                color: "#FFFFFF"
+                                color: Theme.surfaceSolid
                                 border.width: 1
                                 border.color: Theme.stroke
                                 Icon {
@@ -290,6 +280,10 @@ Item {
             Grid {
                 Layout.fillWidth: true
                 columns: width > 760 ? 3 : 2
+                // Shapes ignore an ancestor clip in Qt Quick; layer the grid
+                // so a partly-scrolled second row cannot paint over the
+                // status bar.
+                layer.enabled: true
                 spacing: 10
                 property real cellWidth: (width - (columns - 1) * spacing) / columns
 

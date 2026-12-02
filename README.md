@@ -33,10 +33,14 @@ wrapped controls with a canvas-shaped hole.
 **Documents**
 - Open PDFs (button, drag-and-drop, recent files, command line), password unlock, and an
   unsaved-changes guard on close, open, new-document, recent-file and combine actions
+- Drag any supported files onto the window to add them to a combined PDF; dropping one PDF
+  with no document open simply opens it
 - Single-page canvas with a thumbnail rail, fit-width/fit-page/free zoom, page navigation
 - New blank document (A4, Letter, Legal, A3) with 1–20 pages
 - Save in place (preserving protection) and Save As, plus document properties
 - Undo/redo with 18 snapshots, dirty tracking, recent files, search with jump-to-hit
+- Light and dark themes: follows the system on first launch, with a one-click sun/moon toggle
+  that is remembered between sessions
 
 **Pages**
 - Reorder by dragging thumbnails, insert blank page, duplicate, delete, rotate
@@ -44,7 +48,12 @@ wrapped controls with a canvas-shaped hole.
 
 **Writing and marking up**
 - Text boxes with size, colour, bold, alignment and an optional background fill
+- Select text with the cursor (Text tool) and highlight, copy or clear it from the floating
+  action bar; selection is line-aware and works on real PDF text
 - Freehand pen and highlighter with smoothed strokes
+- The marker snaps its highlight to the text lines it crosses, so marks follow the layout
+  instead of floating diagonally over the page
+- Eraser tool: sweep over ink to remove whole ink strokes, with an on-canvas size ring
 - Shapes (rectangle, ellipse, arrow, line) and sticky notes
 - Text markups: highlight, underline, strikeout, squiggly
 - Select an annotation to jump to it, then delete it; every edit is undoable
@@ -179,9 +188,16 @@ pytest
 | Find | `Ctrl+F` |
 | Delete selected annotation | `Delete` |
 | Next / previous page | `Page Down` / `Page Up` |
+| Copy selected text | `Ctrl+C` |
+| Fullscreen (animated) | `F11`, exit with `F11` or `Esc` |
 
 The page toolbar also exposes zoom, fit width, fit page and rotation. The inspector on the right
 switches between tool options, annotations, document properties, forms and security.
+
+Window controls are animated rather than appearing instantly: maximize/restore and fullscreen
+move the window geometry with an ease-out curve on the frameless shell, while minimize and
+close fade and scale the interface. View changes, panels, dialogs, tool hints and page changes
+use the same short, light motion language.
 
 ## Project layout
 
@@ -197,11 +213,12 @@ pdftools/
     combine.py     merge, split, extract, export text/images
     convert.py     images/Office/Markdown/HTML -> PDF
     session.py     undo/redo snapshots and dirty state
+    text.py        word extraction and per-page cursor text selection
   bridge.py        QObject API exposed to QML, plus page-image provider ids
   app.py           application bootstrap, fonts, palette, DWM Mica
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon, Inter font, Mica artwork
-tests/             engine and bridge tests (39 tests)
+tests/             engine and bridge tests (52 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflow
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)
@@ -230,6 +247,11 @@ resulting `dist\PDF Tools\PDF Tools.exe` has no console window.
   Windows file pickers and an installed `.exe` — has not been run on Windows hardware here.
 - Signatures are appearance signatures (drawn/typed/image). They are not cryptographic
   certificate signatures and carry no PKI validation.
+- Cursor text selection is per page and rectangular: a drag selects the words it touches on
+  that page, and cannot continue across a page boundary. Scanned/image-only pages have no
+  selectable text, so the marker falls back to a plain rectangle there.
+- The eraser removes whole PDF ink annotations under its path; PDF ink is not splittable, so a
+  long stroke disappears in full rather than being trimmed where the eraser crossed it.
 - Scanned documents are not OCR'd; text search and redaction only cover real PDF text objects.
 - Existing forms can be filled (text, checkbox, dropdown, list), but new form fields cannot
   be created. Radio buttons depend on a well-formed radio group in the source PDF.

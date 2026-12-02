@@ -35,13 +35,17 @@ from pdftools.core.markup import (
     add_signature_ink,
     add_text,
     add_text_markup,
+    add_text_markup_lines,
     delete_annotation,
+    erase_ink,
+    ink_hits,
     list_annotations,
     render_signature_image,
 )
 from pdftools.core.redaction import apply_redactions, mark_redaction
 from pdftools.core.security import ProtectOptions, save_protected, save_unprotected
 from pdftools.core.session import EditSession
+from pdftools.core.text import TextSelection, Word, page_words, select_text
 
 __all__ = [
     "AnnotationItem",
@@ -57,7 +61,9 @@ __all__ = [
     "PdfToolsError",
     "ProtectOptions",
     "SUPPORTED_SUFFIXES",
+    "TextSelection",
     "UnsupportedFormat",
+    "Word",
     "add_image",
     "add_ink",
     "add_note",
@@ -66,20 +72,25 @@ __all__ = [
     "add_signature_ink",
     "add_text",
     "add_text_markup",
+    "add_text_markup_lines",
     "apply_redactions",
     "build_merged_pdf",
     "compress_pdf",
     "convert_to_pdf",
     "delete_annotation",
+    "erase_ink",
     "export_page_image",
     "export_pages_as_images",
     "export_text",
+    "ink_hits",
     "is_supported",
     "list_annotations",
     "list_form_fields",
     "mark_redaction",
+    "page_words",
     "parse_page_ranges",
     "render_signature_image",
+    "select_text",
     "save_protected",
     "save_unprotected",
     "set_form_value",

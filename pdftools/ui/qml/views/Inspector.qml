@@ -36,6 +36,8 @@ Rectangle {
     function toolIcon() {
         var t = ToolState.tool
         return t === "pen" ? "pen"
+             : t === "select-text" ? "select-text"
+             : t === "eraser" ? "eraser"
              : t === "text" ? "text"
              : t === "highlight" ? "highlight"
              : t === "underline" ? "underline"
@@ -210,6 +212,83 @@ Rectangle {
                             label: "Soft background"
                             value: ToolState.textFill
                             onToggled: (v) => ToolState.textFill = v
+                        }
+                    }
+
+                    // Cursor text options
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        visible: ToolState.tool === "select-text"
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Drag across text on the page. The selection can be highlighted right away or copied."
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.sizeSmall
+                            lineHeight: 1.35
+                            wrapMode: Text.WordWrap
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text {
+                                text: "Marker"
+                                color: Theme.textSecondary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.sizeSmall
+                            }
+                            ColorSwatches {
+                                colors: ["#FFD84D", "#B5F0B5", "#FFC2D6", "#B9DFFF", "#E3D0FF"]
+                                value: ToolState.markupColor
+                                onPicked: (c) => ToolState.markupColor = c
+                            }
+                        }
+
+                        AppButton {
+                            Layout.fillWidth: true
+                            text: "Highlight selection"
+                            icon: "highlight"
+                            primary: true
+                            enabled: bridge.hasTextSelection
+                            onClicked: bridge.highlightTextSelection(Theme.hex(ToolState.markupColor), "highlight")
+                        }
+                        AppButton {
+                            Layout.fillWidth: true
+                            text: "Copy text"
+                            icon: "copy"
+                            subtle: true
+                            enabled: bridge.hasTextSelection
+                            onClicked: bridge.copyTextSelection()
+                        }
+                    }
+
+                    // Eraser options
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        visible: ToolState.tool === "eraser"
+
+                        ValueSlider {
+                            Layout.fillWidth: true
+                            label: "Eraser size"
+                            from: 6
+                            to: 48
+                            step: 2
+                            value: ToolState.eraserRadius
+                            suffix: " pt"
+                            onMoved: (v) => ToolState.eraserRadius = v
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Drag over handwriting and pen strokes. Whole ink strokes are removed and can be restored with Undo."
+                            color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.sizeCaption
+                            lineHeight: 1.35
+                            wrapMode: Text.WordWrap
                         }
                     }
 
@@ -842,7 +921,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "PDF Tools " + bridge.appVersion + " · Fluent design with a light Mica backdrop. Built with Python and Qt Quick."
+                        text: "PDF Tools " + bridge.appVersion + " · Fluent design with light and dark themes. Built with Python and Qt Quick."
                         color: Theme.textTertiary
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.sizeCaption

@@ -27,7 +27,7 @@ Item {
         y: -height * 0.42
         source: AppEnv.assets + "/mica/blob_blue.png"
         fillMode: Image.PreserveAspectFit
-        opacity: 0.48
+        opacity: Theme.dark ? 0.16 : 0.48
         visible: !AppEnv.mica
         asynchronous: false
     }
@@ -39,7 +39,7 @@ Item {
         y: parent.height - height * 0.52
         source: AppEnv.assets + "/mica/blob_lilac.png"
         fillMode: Image.PreserveAspectFit
-        opacity: 0.42
+        opacity: Theme.dark ? 0.12 : 0.42
         visible: !AppEnv.mica
         asynchronous: false
     }
@@ -48,7 +48,7 @@ Item {
         anchors.fill: parent
         source: AppEnv.assets + "/mica/blob_warm.png"
         fillMode: Image.PreserveAspectFit
-        opacity: 0.14
+        opacity: Theme.dark ? 0.06 : 0.14
         visible: !AppEnv.mica
         asynchronous: false
     }
@@ -57,7 +57,7 @@ Item {
         anchors.fill: parent
         source: AppEnv.assets + "/mica/grain.png"
         fillMode: Image.Tile
-        opacity: 0.5
+        opacity: Theme.dark ? 0.28 : 0.5
         visible: !AppEnv.mica
         asynchronous: false
     }
@@ -69,16 +69,16 @@ Item {
         anchors.top: parent.top
         height: 180
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#66FFFFFF" }
+            GradientStop { position: 0.0; color: Theme.dark ? "#12FFFFFF" : "#66FFFFFF" }
             GradientStop { position: 1.0; color: "#00FFFFFF" }
         }
         visible: !AppEnv.mica
     }
 
-    // Over a real DWM backdrop a light scrim keeps text contrast high.
+    // Over a real DWM backdrop a scrim keeps text contrast high.
     Rectangle {
         anchors.fill: parent
         visible: AppEnv.mica
-        color: "#59FFFFFF"
+        color: Theme.dark ? "#66000000" : "#59FFFFFF"
     }
 }

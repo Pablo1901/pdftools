@@ -13,13 +13,14 @@ Rectangle {
     height: Theme.titleBarHeight
     color: "transparent"
 
-    readonly property bool maximized: Window.window ? Window.window.visibility === Window.Maximized : false
+    readonly property bool maximized: Window.window ? !!Window.window.windowMaximized : false
 
     function toggleMaximize() {
         var w = Window.window
         if (!w)
             return
-        w.visibility = (w.visibility === Window.Maximized) ? Window.Windowed : Window.Maximized
+        if (w.toggleMaximizeAnimated)
+            w.toggleMaximizeAnimated()
     }
 
     Rectangle {
@@ -30,14 +31,30 @@ Rectangle {
         color: Theme.divider
     }
 
-    // Drag surface, behind the buttons.
+    // Drag surface, behind the buttons. Starting a system move on press would
+    // restore a maximized window on a mere click; wait for a small drag first
+    // so single and double clicks still reach the maximize toggle.
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton
-        onPressed: {
-            if (Window.window)
-                Window.window.startSystemMove()
+        property point pressPoint: Qt.point(0, 0)
+        property bool moving: false
+
+        onPressed: (mouse) => {
+            pressPoint = Qt.point(mouse.x, mouse.y)
+            moving = false
         }
+        onPositionChanged: (mouse) => {
+            if (!pressed || moving || !Window.window)
+                return
+            if (Math.abs(mouse.x - pressPoint.x) + Math.abs(mouse.y - pressPoint.y) < 4)
+                return
+            moving = true
+            if (Window.window.prepareWindowDrag)
+                Window.window.prepareWindowDrag(mouse.x)
+            Window.window.startSystemMove()
+        }
+        onReleased: moving = false
         onDoubleClicked: root.toggleMaximize()
     }
 
@@ -152,6 +169,16 @@ Rectangle {
         }
 
         Item { Layout.fillWidth: true }
+
+        IconButton {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.rightMargin: 4
+            icon: Theme.dark ? "sun" : "moon"
+            size: 32
+            iconSize: 16
+            tooltip: Theme.dark ? "Switch to light mode" : "Switch to dark mode"
+            onClicked: bridge.toggleDarkMode()
+        }
 
         Row {
             Layout.alignment: Qt.AlignVCenter

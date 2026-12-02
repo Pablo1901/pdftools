@@ -25,6 +25,11 @@ Item {
     property bool marquee: false
     property point hoverPoint: Qt.point(0, 0)
     property bool hovering: false
+    property bool selectingText: false
+    property real lastSelectX: 0
+    property real lastSelectY: 0
+    property bool erasing: false
+    property var erasePoints: []
 
     readonly property string pageSource: "image://pdftools/page/" + bridge.revision + "/"
                                          + root.page + "/" + root.zoom.toFixed(3) + "/2"
@@ -32,8 +37,8 @@ Item {
                                         : (pageImage.status === Image.Error ? "error"
                                         : (pageImage.status === Image.Loading ? "loading" : "null"))
 
-    readonly property color canvasTop: "#EEF1F6"
-    readonly property color canvasBottom: "#E7EBF2"
+    readonly property color canvasTop: Theme.canvas
+    readonly property color canvasBottom: Theme.canvasEdge
 
     function selectionFor() {
         var items = bridge.pageAnnotations
@@ -66,6 +71,12 @@ Item {
     function zoomBy(delta) {
         root.fitMode = "none"
         bridge.setZoom(Math.round((root.zoom + delta) * 100) / 100)
+    }
+
+    function revealPage() {
+        pageArea.opacity = 0.35
+        pageArea.scale = 0.994
+        pageReveal.restart()
     }
 
     function findAnnotation(px, py) {
@@ -166,6 +177,15 @@ Item {
             y: Math.max(50, (flick.contentHeight - height) / 2)
             width: Math.max(1, root.pageW * root.zoom)
             height: Math.max(1, root.pageH * root.zoom)
+            transformOrigin: Item.Center
+            opacity: 1
+            scale: 1
+
+            ParallelAnimation {
+                id: pageReveal
+                NumberAnimation { target: pageArea; property: "opacity"; to: 1; duration: Theme.durationPage; easing.type: Easing.OutCubic }
+                NumberAnimation { target: pageArea; property: "scale"; to: 1; duration: Theme.durationPage + 30; easing.type: Easing.OutCubic }
+            }
 
             // Layered, soft page shadow.
             Rectangle {
@@ -174,7 +194,7 @@ Item {
                 width: parent.width
                 height: parent.height
                 radius: 3
-                color: "#1A0B1B33"
+                color: Theme.dark ? "#66000000" : "#1A0B1B33"
             }
             Rectangle {
                 x: -10
@@ -182,14 +202,14 @@ Item {
                 width: parent.width + 20
                 height: parent.height + 20
                 radius: 6
-                color: "#0A0B1B33"
+                color: Theme.dark ? "#33000000" : "#0A0B1B33"
             }
 
             Rectangle {
                 anchors.fill: parent
                 color: Theme.page
                 border.width: 1
-                border.color: "#1F000000"
+                border.color: Theme.dark ? "#33FFFFFF" : "#1F000000"
             }
 
             Image {
@@ -204,6 +224,22 @@ Item {
                 asynchronous: false
                 smooth: true
                 cache: true
+            }
+
+            // Cursor text selection, one soft band per selected line.
+            Repeater {
+                model: bridge.textSelectionRects
+
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.x * root.zoom
+                    y: modelData.y * root.zoom
+                    width: modelData.width * root.zoom
+                    height: modelData.height * root.zoom
+                    color: Theme.alpha(Theme.accent, 0.26)
+                    border.width: 1
+                    border.color: Theme.alpha(Theme.accent, 0.55)
+                }
             }
 
             Rectangle {
@@ -288,6 +324,20 @@ Item {
             }
 
             Rectangle {
+                id: eraserRing
+                visible: ToolState.tool === "eraser" && root.hovering
+                width: Math.max(10, ToolState.eraserRadius * 2 * root.zoom)
+                height: width
+                radius: width / 2
+                x: root.hoverPoint.x - width / 2
+                y: root.hoverPoint.y - height / 2
+                color: Theme.alpha(Theme.danger, 0.10)
+                border.width: 1.5
+                border.color: Theme.alpha(Theme.danger, 0.85)
+                z: 16
+            }
+
+            Rectangle {
                 id: signatureGhost
                 visible: ToolState.tool === "sign" && ToolState.signatureReady && root.hovering
                 x: Math.max(0, Math.min(root.hoverPoint.x, pageArea.width - signatureGhost.width))
@@ -306,7 +356,7 @@ Item {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton
                 hoverEnabled: true
-                cursorShape: ToolState.tool === "text" ? Qt.IBeamCursor
+                cursorShape: ToolState.tool === "text" || ToolState.tool === "select-text" ? Qt.IBeamCursor
                                                        : (ToolState.tool === "select" ? Qt.ArrowCursor : Qt.CrossCursor)
 
                 onEntered: root.hovering = true
@@ -316,15 +366,27 @@ Item {
                     root.hoverPoint = Qt.point(mouse.x, mouse.y)
                     if (!pressed)
                         return
-                    var px = mouse.x / root.zoom
-                    var py = mouse.y / root.zoom
-                    if (ToolState.tool === "pen" && root.drawing) {
+                    var px = Math.max(0, Math.min(root.pageW, mouse.x / root.zoom))
+                    var py = Math.max(0, Math.min(root.pageH, mouse.y / root.zoom))
+                    if (ToolState.tool === "select-text" && root.selectingText) {
+                        if (Math.abs(px - root.lastSelectX) + Math.abs(py - root.lastSelectY) > 0.6) {
+                            root.lastSelectX = px
+                            root.lastSelectY = py
+                            bridge.selectText(root.page, root.startX, root.startY, px, py)
+                        }
+                    } else if (ToolState.tool === "eraser" && root.erasing) {
+                        var last = root.erasePoints.length > 0 ? root.erasePoints[root.erasePoints.length - 1] : null
+                        if (!last || Math.abs(px - last[0]) + Math.abs(py - last[1]) > 2.5) {
+                            root.erasePoints.push([px, py])
+                            root.erasePoints = root.erasePoints.slice()
+                        }
+                    } else if (ToolState.tool === "pen" && root.drawing) {
                         var stroke = root.strokes[root.strokes.length - 1]
                         stroke.push([px, py])
                         root.strokes = root.strokes.slice()
                     } else if (root.marquee) {
-                        root.currentX = Math.max(0, Math.min(root.pageW, px))
-                        root.currentY = Math.max(0, Math.min(root.pageH, py))
+                        root.currentX = px
+                        root.currentY = py
                     }
                 }
 
@@ -338,9 +400,24 @@ Item {
                     root.hoverPoint = Qt.point(mouse.x, mouse.y)
 
                     var tool = ToolState.tool
-                    if (tool === "select") {
+                    if (tool === "select-text") {
+                        root.selectingText = true
+                        root.lastSelectX = px
+                        root.lastSelectY = py
+                        ToolState.selectedXref = -1
+                        bridge.selectText(root.page, px, py, px, py)
+                    } else if (tool === "eraser") {
+                        if (bridge.hasTextSelection)
+                            bridge.clearTextSelection()
+                        root.erasing = true
+                        root.erasePoints = [[px, py]]
+                    } else if (tool === "select") {
+                        if (bridge.hasTextSelection)
+                            bridge.clearTextSelection()
                         root.selectAt(px, py)
                     } else if (tool === "pen") {
+                        if (bridge.hasTextSelection)
+                            bridge.clearTextSelection()
                         root.drawing = true
                         root.strokes = [[[px, py]]]
                     } else if (tool === "note") {
@@ -351,12 +428,29 @@ Item {
                     } else if (tool === "sign") {
                         root.placeSignature(px, py)
                     } else {
+                        if (bridge.hasTextSelection)
+                            bridge.clearTextSelection()
                         root.marquee = true
                     }
                 }
 
                 onReleased: (mouse) => {
                     var tool = ToolState.tool
+                    if (tool === "select-text") {
+                        var tx = Math.max(0, Math.min(root.pageW, mouse.x / root.zoom))
+                        var ty = Math.max(0, Math.min(root.pageH, mouse.y / root.zoom))
+                        bridge.selectText(root.page, root.startX, root.startY, tx, ty)
+                        root.selectingText = false
+                        return
+                    }
+                    if (tool === "eraser") {
+                        var path = root.erasePoints
+                        root.erasing = false
+                        root.erasePoints = []
+                        if (path.length > 0)
+                            bridge.eraseInk(root.page, JSON.stringify(path), ToolState.eraserRadius)
+                        return
+                    }
                     if (tool === "pen") {
                         root.commitInk()
                         return
@@ -382,8 +476,10 @@ Item {
                         if (w > 3 && h > 3)
                             bridge.markRedaction(root.page, x, y, w, h)
                     } else if (tool === "highlight" || tool === "underline" || tool === "strikeout") {
-                        if (w > 3 && h > 2)
-                            bridge.addMarkup(root.page, x, y, w, h, ToolState.markupKind(), Theme.hex(ToolState.markupColor))
+                        if (w > 2 || h > 2)
+                            bridge.markText(root.page, root.startX, root.startY,
+                                            root.currentX, root.currentY,
+                                            ToolState.markupKind(), Theme.hex(ToolState.markupColor))
                     } else if (tool === "shape") {
                         if (w > 2 || h > 2) {
                             var fx = root.startX
@@ -430,9 +526,69 @@ Item {
         }
     }
 
+    // Cursor selection actions, floating over the canvas.
+    Rectangle {
+        id: selectionBar
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 14
+        height: 40
+        width: selectionRow.implicitWidth + 18
+        radius: 20
+        color: Theme.dialog
+        border.width: 1
+        border.color: Theme.strokeStrong
+        z: 32
+        visible: opacity > 0.01
+        opacity: bridge.hasTextSelection && bridge.hasDocument ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.duration; easing.type: Easing.OutCubic } }
+
+        RowLayout {
+            id: selectionRow
+            anchors.centerIn: parent
+            spacing: 5
+
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 8
+                color: ToolState.markupColor
+                border.width: 1
+                border.color: Theme.dark ? "#66FFFFFF" : "#33000000"
+            }
+            Text {
+                text: "Text selected"
+                color: Theme.textSecondary
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.sizeSmall
+            }
+            AppButton {
+                small: true
+                text: "Highlight"
+                icon: "highlight"
+                primary: true
+                onClicked: bridge.highlightTextSelection(Theme.hex(ToolState.markupColor), "highlight")
+            }
+            IconButton {
+                icon: "copy"
+                size: 28
+                iconSize: 14
+                tooltip: "Copy text (Ctrl+C)"
+                onClicked: bridge.copyTextSelection()
+            }
+            IconButton {
+                icon: "close"
+                size: 28
+                iconSize: 13
+                tooltip: "Clear selection"
+                showBackground: false
+                onClicked: bridge.clearTextSelection()
+            }
+        }
+    }
+
     // Tool hint pill
     Rectangle {
-        visible: ToolState.tool !== "select" && bridge.hasDocument
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.margins: 16
@@ -442,7 +598,9 @@ Item {
         color: Theme.dialog
         border.width: 1
         border.color: Theme.stroke
-        opacity: 0.96
+        visible: opacity > 0.01
+        opacity: ToolState.tool !== "select" && bridge.hasDocument ? 0.96 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.duration; easing.type: Easing.OutCubic } }
 
         Row {
             id: hintRow
@@ -450,6 +608,8 @@ Item {
             spacing: 7
             Icon {
                 name: ToolState.tool === "pen" ? "pen"
+                      : ToolState.tool === "select-text" ? "select-text"
+                      : ToolState.tool === "eraser" ? "eraser"
                       : ToolState.tool === "text" ? "text"
                       : ToolState.tool === "highlight" ? "highlight"
                       : ToolState.tool === "shape" ? "square"
@@ -610,12 +770,20 @@ Item {
             root.fitMode = "width"
             flick.contentX = 0
             flick.contentY = 0
+            root.selectingText = false
+            root.erasing = false
+            root.erasePoints = []
             Qt.callLater(root.fitWidth)
+            root.revealPage()
         }
         function onPageChanged() {
             flick.contentX = 0
             flick.contentY = 0
             root.hovering = false
+            root.selectingText = false
+            root.erasing = false
+            root.erasePoints = []
+            root.revealPage()
         }
     }
 

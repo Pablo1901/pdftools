@@ -31,7 +31,10 @@ from pdftools.core.markup import (
     add_signature_ink,
     add_text,
     add_text_markup,
+    add_text_markup_lines,
     delete_annotation,
+    erase_ink,
+    ink_hits,
     list_annotations,
     render_signature_image,
 )
@@ -111,6 +114,101 @@ def test_ink_markup_shape_note_and_delete(sample_pdf: Path) -> None:
         target = next(item for item in items if item.kind == "Text")
         assert delete_annotation(doc, 0, target.xref)
         assert not any(item.xref == target.xref for item in list_annotations(doc))
+    finally:
+        doc.close()
+
+
+def test_cursor_text_selection_and_line_markup(sample_pdf: Path) -> None:
+    from pdftools.core.text import page_words, select_text
+
+    doc = PdfDocument.open(sample_pdf)
+    try:
+        words = page_words(doc, 0)
+        assert words
+        alpha = next(word for word in words if word.text == "alpha")
+        midline = alpha.box.y + alpha.box.height / 2
+        selection = select_text(words, 50, midline, 520, midline + 1)
+        assert selection.word_count >= 3
+        assert "alpha" in selection.text
+        assert "report" in selection.text
+        assert selection.boxes
+
+        created = add_text_markup_lines(
+            doc,
+            0,
+            selection.boxes,
+            kind="highlight",
+            color=(1.0, 0.85, 0.2),
+        )
+        assert created == len(selection.boxes)
+        highlights = [item for item in list_annotations(doc) if item.kind == "Highlight"]
+        assert len(highlights) == created
+        assert highlights[0].box.height < 40
+    finally:
+        doc.close()
+
+
+def test_text_selection_and_markup_on_rotated_page(sample_pdf: Path) -> None:
+    from pdftools.core.text import page_words, select_text
+
+    doc = PdfDocument.open(sample_pdf)
+    try:
+        doc.rotate_page(0, True)
+        info = doc.page_info(0)
+        words = page_words(doc, 0)
+        assert words
+        assert all(0 <= word.box.x <= info.width + 1 for word in words)
+        assert all(0 <= word.box.y <= info.height + 1 for word in words)
+
+        selection = select_text(words, 0, 0, info.width, info.height)
+        assert selection.word_count == len(words)
+        assert add_text_markup_lines(doc, 0, selection.boxes, kind="underline") == len(
+            selection.boxes
+        )
+        assert any(item.kind == "Underline" for item in list_annotations(doc))
+    finally:
+        doc.close()
+
+
+def test_eraser_removes_whole_ink_strokes(sample_pdf: Path) -> None:
+    doc = PdfDocument.open(sample_pdf)
+    try:
+        add_ink(doc, 0, [[(100, 300), (160, 320), (220, 300)]], width=3)
+        add_ink(doc, 0, [[(100, 500), (160, 520), (220, 500)]], width=3)
+
+        assert ink_hits(doc, 0, [(400, 650)], 12) == []
+        hits = ink_hits(doc, 0, [(110, 305)], 24)
+        assert len(hits) == 1
+        assert erase_ink(doc, 0, hits) == 1
+        remaining = [item for item in list_annotations(doc) if item.kind == "Ink"]
+        assert len(remaining) == 1
+        assert erase_ink(doc, 0, []) == 0
+    finally:
+        doc.close()
+
+
+def test_eraser_uses_stroke_segments_not_bounding_boxes(sample_pdf: Path) -> None:
+    doc = PdfDocument.open(sample_pdf)
+    try:
+        # This diagonal's bounding box covers the whole upper-right area.
+        add_ink(doc, 0, [[(100, 300), (300, 500)]], width=2)
+        add_ink(doc, 0, [[(280, 300), (320, 300)]], width=2)
+
+        hits = ink_hits(doc, 0, [(300, 300)], 12)
+        assert len(hits) == 1
+        assert erase_ink(doc, 0, hits) == 1
+        remaining = [item for item in list_annotations(doc) if item.kind == "Ink"]
+        assert len(remaining) == 1
+    finally:
+        doc.close()
+
+
+def test_eraser_hits_ink_on_a_rotated_page(sample_pdf: Path) -> None:
+    doc = PdfDocument.open(sample_pdf)
+    try:
+        doc.rotate_page(0, clockwise=True)
+        add_ink(doc, 0, [[(100, 300), (160, 320)]], width=2)
+        assert ink_hits(doc, 0, [(120, 306)], 12)
     finally:
         doc.close()
 

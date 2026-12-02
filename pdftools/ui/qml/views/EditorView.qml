@@ -20,8 +20,13 @@ Item {
         }
 
         PagesPanel {
+            id: pagesPanel
             Layout.fillHeight: true
-            visible: ToolState.showPages
+            Layout.preferredWidth: pagesPanel.revealWidth
+            property real revealWidth: ToolState.showPages ? 190 : 0
+            visible: revealWidth > 0.5
+            clip: true
+            Behavior on revealWidth { NumberAnimation { duration: Theme.durationPanel; easing.type: Easing.OutCubic } }
         }
 
         PageCanvas {
@@ -31,8 +36,13 @@ Item {
         }
 
         Inspector {
+            id: inspector
             Layout.fillHeight: true
-            visible: ToolState.showInspector
+            Layout.preferredWidth: inspector.revealWidth
+            property real revealWidth: ToolState.showInspector ? 320 : 0
+            visible: revealWidth > 0.5
+            clip: true
+            Behavior on revealWidth { NumberAnimation { duration: Theme.durationPanel; easing.type: Easing.OutCubic } }
             onSignatureRequested: root.askSignature()
             onProtectRequested: root.protectRequested()
         }

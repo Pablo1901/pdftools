@@ -154,8 +154,13 @@ def test_save_over_opened_file(bridge: EditorBridge, sample_pdf: Path) -> None:
 def test_qml_interface_boots() -> None:
     code = (
         "from pdftools.app import build_application\n"
-        "app, engine, bridge, environment = build_application(['pdftools'])\n"
+        "app, engine, bridge, environment = build_application(['pdftools'], persist_settings=False)\n"
         "assert engine.rootObjects(), 'main.qml did not load'\n"
+        "original = bridge.darkMode\n"
+        "bridge.setDarkMode(not original)\n"
+        "app.processEvents()\n"
+        "assert engine.rootObjects(), 'main.qml unloaded after the theme change'\n"
+        "bridge.setDarkMode(original)\n"
         "print('qml-ok')\n"
     )
     environment = dict(os.environ)
@@ -170,6 +175,124 @@ def test_qml_interface_boots() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "qml-ok" in result.stdout
+
+
+def test_qml_command_bar_hides_outside_editor(sample_pdf: Path) -> None:
+    code = (
+        "import json\n"
+        "from PySide6.QtCore import QCoreApplication, QEvent, QObject\n"
+        "from PySide6.QtQml import QQmlExpression\n"
+        "from PySide6.QtTest import QTest\n"
+        "from pdftools.app import build_application\n"
+        "app, engine, bridge, environment = build_application(['pdftools'], persist_settings=False)\n"
+        "window = engine.rootObjects()[0]\n"
+        "window.show()\n"
+        "QTest.qWait(400)\n"
+        "assert bridge.openDocument(" + repr(str(sample_pdf)) + ")\n"
+        "QTest.qWait(600)\n"
+        "host = window.findChild(QObject, 'commandHost')\n"
+        "bar = window.findChild(QObject, 'commandBar')\n"
+        "assert host.property('visible'), 'command bar was not shown in the editor'\n"
+        "window.setProperty('mode', 'combine')\n"
+        "QTest.qWait(700)\n"
+        "assert not bar.property('visible'), 'command bar stayed visible in combine mode'\n"
+        "assert host.property('height') < 1\n"
+        "# Dropping the currently open PDF must not add it twice.\n"
+        "url = " + repr(sample_pdf.as_uri()) + "\n"
+        "QQmlExpression(engine.rootContext(), window, 'handleDrop([' + json.dumps(url) + '])').evaluate()\n"
+        "QTest.qWait(400)\n"
+        "assert bridge.combineCount == 1, bridge.combineCount\n"
+        "engine.deleteLater()\n"
+        "QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)\n"
+        "print('command-bar-ok')\n"
+    )
+    environment = dict(os.environ)
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QUICK_BACKEND"] = "software"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "command-bar-ok" in result.stdout
+
+
+def test_qml_maximized_drag_keeps_pointer_on_title_bar() -> None:
+    code = (
+        "from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QRect, Qt\n"
+        "from PySide6.QtQml import QQmlExpression\n"
+        "from PySide6.QtTest import QTest\n"
+        "from pdftools.app import build_application\n"
+        "app, engine, bridge, environment = build_application(['pdftools'], persist_settings=False)\n"
+        "window = engine.rootObjects()[0]\n"
+        "window.show()\n"
+        "QTest.qWait(400)\n"
+        "QMetaObject.invokeMethod(window, 'toggleMaximizeAnimated', Qt.DirectConnection)\n"
+        "QTest.qWait(500)\n"
+        "assert window.property('windowMaximized')\n"
+        "restore = QRect(100, 100, 1400, 600)\n"
+        "window.setProperty('restoreGeometry', restore)\n"
+        "QQmlExpression(engine.rootContext(), window, 'prepareWindowDrag(400)').evaluate()\n"
+        "QTest.qWait(300)\n"
+        "assert not window.property('windowMaximized')\n"
+        "assert window.property('width') == 1400, window.property('width')\n"
+        "assert window.property('height') == 600, window.property('height')\n"
+        "assert window.property('y') < 100, 'window jumped to the old restore top'\n"
+        "engine.deleteLater()\n"
+        "QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)\n"
+        "print('drag-ok')\n"
+    )
+    environment = dict(os.environ)
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QUICK_BACKEND"] = "software"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "drag-ok" in result.stdout
+
+
+def test_qml_titlebar_click_does_not_restore_maximized() -> None:
+    code = (
+        "from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QPoint, Qt\n"
+        "from PySide6.QtTest import QTest\n"
+        "from pdftools.app import build_application\n"
+        "app, engine, bridge, environment = build_application(['pdftools'], persist_settings=False)\n"
+        "window = engine.rootObjects()[0]\n"
+        "window.show()\n"
+        "QTest.qWait(400)\n"
+        "QMetaObject.invokeMethod(window, 'toggleMaximizeAnimated', Qt.DirectConnection)\n"
+        "QTest.qWait(500)\n"
+        "assert window.property('windowMaximized')\n"
+        "QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(700, 20))\n"
+        "QTest.qWait(350)\n"
+        "assert window.property('windowMaximized'), 'a single title-bar click restored the window'\n"
+        "QTest.mouseDClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(700, 20))\n"
+        "QTest.qWait(450)\n"
+        "assert not window.property('windowMaximized'), 'double click did not restore the window'\n"
+        "engine.deleteLater()\n"
+        "QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)\n"
+        "print('titlebar-ok')\n"
+    )
+    environment = dict(os.environ)
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QUICK_BACKEND"] = "software"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "titlebar-ok" in result.stdout
 
 
 def test_microsoft_store_python_detection(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -287,6 +410,70 @@ def test_new_document_clears_old_state(bridge: EditorBridge) -> None:
     assert bridge.pageAnnotations == []
     assert bridge.searchResults == []
     assert bridge.dirty
+
+
+def test_dark_mode_toggle(bridge: EditorBridge) -> None:
+    original = bridge.darkMode
+    changes: list[bool] = []
+    bridge.darkModeChanged.connect(lambda: changes.append(True))
+
+    bridge.toggleDarkMode()
+    assert bridge.darkMode is not original
+    assert changes
+
+    bridge.setDarkMode(original)
+    assert bridge.darkMode is original
+
+
+def test_cursor_text_selection_mark_and_copy(bridge: EditorBridge) -> None:
+    assert bridge.selectText(0, 50, 74, 520, 102) == 4
+    assert bridge.hasTextSelection
+    assert "alpha" in bridge.selectedText
+    assert len(bridge.textSelectionRects) == 1
+
+    assert bridge.copyTextSelection()
+    assert "alpha" in QGuiApplication.clipboard().text()
+
+    assert bridge.highlightTextSelection("#FFD84D", "highlight")
+    assert not bridge.hasTextSelection
+    assert any(item["kind"] == "Highlight" for item in bridge.pageAnnotations)
+
+    assert bridge.selectText(0, 50, 74, 520, 102) == 4
+    bridge.setCurrentPage(1)
+    assert not bridge.hasTextSelection
+
+
+def test_marker_snaps_to_text_and_falls_back(bridge: EditorBridge) -> None:
+    before = len([item for item in bridge.pageAnnotations if item["kind"] == "Highlight"])
+    assert bridge.markText(0, 50, 74, 520, 102, "highlight", "#B5F0B5")
+    highlights = [item for item in bridge.pageAnnotations if item["kind"] == "Highlight"]
+    assert len(highlights) == before + 1
+    assert highlights[-1]["height"] < 40
+    assert highlights[-1]["width"] > 100
+
+    # Nothing beneath this drag: a rectangular highlight is still useful.
+    assert bridge.markText(0, 60, 400, 300, 450, "highlight", "#B5F0B5")
+    assert len([item for item in bridge.pageAnnotations if item["kind"] == "Highlight"]) == before + 2
+
+
+def test_eraser_slot_removes_ink(bridge: EditorBridge) -> None:
+    assert bridge.addInk(
+        0,
+        json.dumps([[[100, 300], [160, 320], [220, 300]]]),
+        "#005FB8",
+        3.0,
+    )
+    assert any(item["kind"] == "Ink" for item in bridge.pageAnnotations)
+    assert bridge.eraseInk(0, json.dumps([[110, 305], [150, 312]]), 24) == 1
+    assert not any(item["kind"] == "Ink" for item in bridge.pageAnnotations)
+
+
+def test_eraser_miss_keeps_document_clean(bridge: EditorBridge) -> None:
+    revision = bridge.revision
+    assert not bridge.dirty
+    assert bridge.eraseInk(0, json.dumps([[500, 700]]), 5) == 0
+    assert bridge.revision == revision
+    assert not bridge.dirty
 
 
 def test_new_and_combine_flow(bridge: EditorBridge, tmp_path: Path, sample_pdf: Path) -> None:

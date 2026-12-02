@@ -50,7 +50,7 @@ Item {
             radius: 10
             color: root.value ? Theme.accent : "transparent"
             border.width: 1
-            border.color: root.value ? "transparent" : "#8A8A8A"
+            border.color: root.value ? "transparent" : Theme.textTertiary
             Behavior on color { ColorAnimation { duration: Theme.durationFast } }
         }
 
@@ -60,7 +60,7 @@ Item {
             radius: 7
             y: 3
             x: root.value ? 23 : 3
-            color: root.value ? "#FFFFFF" : "#5B5B5B"
+            color: root.value ? Theme.accentContrast : Theme.textSecondary
             Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: Theme.durationFast } }
         }

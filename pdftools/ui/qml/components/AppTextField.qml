@@ -89,7 +89,7 @@ Item {
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text
             selectionColor: Theme.accent
-            selectedTextColor: "#FFFFFF"
+            selectedTextColor: Theme.accentContrast
             font.family: Theme.fontFamily
             font.pixelSize: root.textPixelSize
             echoMode: root.password ? TextInput.Password : TextInput.Normal

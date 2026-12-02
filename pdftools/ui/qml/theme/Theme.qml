@@ -5,54 +5,58 @@ import QtQuick
 /*!
     Fluent design tokens for PDF Tools.
 
-    Values follow the Windows 11 Fluent light palette: the signature #005FB8
-    accent, neutral greys, 4/8 px radii and the 12/14/20/28 type ramp.
+    The palette follows Windows 11 Fluent in both light and dark mode: the
+    signature blue accent, neutral greys, 4/8 px radii and the 12/14/20/28 type
+    ramp. ``dark`` is switched from the title bar and persisted by the bridge.
 */
 QtObject {
+    property bool dark: false
+
     // Accent -----------------------------------------------------------------
-    readonly property color accent: "#005FB8"
-    readonly property color accentHover: "#1A6FC7"
-    readonly property color accentPressed: "#004E96"
-    readonly property color accentSoft: "#14005FB8"
-    readonly property color accentSoftStrong: "#24005FB8"
-    readonly property color accentLight: "#E8F1FB"
-    readonly property color accentContrast: "#FFFFFF"
+    readonly property color accent: dark ? "#4CC2FF" : "#005FB8"
+    readonly property color accentHover: dark ? "#65CBFF" : "#1A6FC7"
+    readonly property color accentPressed: dark ? "#3BAFE8" : "#004E96"
+    readonly property color accentSoft: dark ? "#1F4CC2FF" : "#14005FB8"
+    readonly property color accentSoftStrong: dark ? "#334CC2FF" : "#24005FB8"
+    readonly property color accentLight: dark ? "#1B3140" : "#E8F1FB"
+    readonly property color accentContrast: dark ? "#08131C" : "#FFFFFF"
 
     // Neutrals ---------------------------------------------------------------
-    readonly property color text: "#1B1B1B"
-    readonly property color textSecondary: "#5B5B5B"
-    readonly property color textTertiary: "#8A8A8A"
-    readonly property color textDisabled: "#9E9E9E"
+    readonly property color text: dark ? "#FFFFFF" : "#1B1B1B"
+    readonly property color textSecondary: dark ? "#C9C9C9" : "#5B5B5B"
+    readonly property color textTertiary: dark ? "#9C9C9C" : "#8A8A8A"
+    readonly property color textDisabled: dark ? "#787878" : "#9E9E9E"
 
-    readonly property color micaBase: "#F3F4F7"
-    readonly property color micaTop: "#FAFBFD"
-    readonly property color micaBottom: "#EEF1F6"
+    readonly property color micaBase: dark ? "#202020" : "#F3F4F7"
+    readonly property color micaTop: dark ? "#282828" : "#FAFBFD"
+    readonly property color micaBottom: dark ? "#191919" : "#EEF1F6"
 
-    readonly property color surface: "#F2FFFFFF"
-    readonly property color surfaceSolid: "#FFFFFF"
-    readonly property color surfaceAlt: "#B3FFFFFF"
-    readonly property color dialog: "#FCFCFC"
-    readonly property color pane: "#D9FFFFFF"
+    readonly property color surface: dark ? "#E62B2B2B" : "#F2FFFFFF"
+    readonly property color surfaceSolid: dark ? "#303030" : "#FFFFFF"
+    readonly property color surfaceAlt: dark ? "#B32E2E2E" : "#B3FFFFFF"
+    readonly property color dialog: dark ? "#2C2C2C" : "#FCFCFC"
+    readonly property color pane: dark ? "#D91F1F1F" : "#D9FFFFFF"
 
-    readonly property color stroke: "#14000000"
-    readonly property color strokeStrong: "#24000000"
-    readonly property color divider: "#0F000000"
-    readonly property color hover: "#0A000000"
-    readonly property color pressed: "#16000000"
+    readonly property color stroke: dark ? "#1FFFFFFF" : "#14000000"
+    readonly property color strokeStrong: dark ? "#33FFFFFF" : "#24000000"
+    readonly property color divider: dark ? "#14FFFFFF" : "#0F000000"
+    readonly property color hover: dark ? "#10FFFFFF" : "#0A000000"
+    readonly property color pressed: dark ? "#1FFFFFFF" : "#16000000"
 
-    readonly property color canvas: "#E9ECF2"
-    readonly property color canvasEdge: "#DDE1E9"
+    readonly property color canvas: dark ? "#161616" : "#E9ECF2"
+    readonly property color canvasEdge: dark ? "#0F0F0F" : "#DDE1E9"
     readonly property color page: "#FFFFFF"
 
     // Semantics --------------------------------------------------------------
-    readonly property color danger: "#C42B1C"
-    readonly property color dangerSoft: "#1AC42B1C"
-    readonly property color success: "#0F7B0F"
-    readonly property color successSoft: "#170F7B0F"
-    readonly property color warning: "#9D5D00"
-    readonly property color warningSoft: "#1A9D5D00"
-    readonly property color info: "#005FB8"
-    readonly property color infoSoft: "#14005FB8"
+    readonly property color danger: dark ? "#FF99A4" : "#C42B1C"
+    readonly property color dangerSolid: "#C42B1C"
+    readonly property color dangerSoft: dark ? "#26FF99A4" : "#1AC42B1C"
+    readonly property color success: dark ? "#6CCB5F" : "#0F7B0F"
+    readonly property color successSoft: dark ? "#246CCB5F" : "#170F7B0F"
+    readonly property color warning: dark ? "#FCE100" : "#9D5D00"
+    readonly property color warningSoft: dark ? "#1FFCE100" : "#1A9D5D00"
+    readonly property color info: accent
+    readonly property color infoSoft: dark ? "#1F4CC2FF" : "#14005FB8"
 
     // Shape ------------------------------------------------------------------
     readonly property int radiusSmall: 4
@@ -78,6 +82,9 @@ QtObject {
 
     readonly property int durationFast: 90
     readonly property int duration: 140
+    readonly property int durationPage: 175
+    readonly property int durationPanel: 190
+    readonly property int durationWindow: 220
 
     function alpha(c, a) {
         return Qt.rgba(c.r, c.g, c.b, a)

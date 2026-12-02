@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from datetime import date, datetime
 from pathlib import Path
 
@@ -62,6 +63,10 @@ SUPPORTED_SUFFIXES = (
     | TEXT_SUFFIXES
     | {".svg", ".pdf"}
 )
+# Formats that carry a real text layer and can be opened for cursor selection.
+# Images and SVG are intentionally left out: they have no selectable text unless
+# they are first converted and OCR'd.
+OPENABLE_SUFFIXES = {".pdf"} | OFFICE_NATIVE_SUFFIXES | OFFICE_SOFFICE_SUFFIXES | TEXT_SUFFIXES
 
 BASE_CSS = """
 body { font-family: sans-serif; font-size: 11pt; color: #1b1b1b; line-height: 1.45; }
@@ -86,6 +91,28 @@ hr { border: none; border-top: 0.8pt solid #d8d8d8; margin: 12pt 0; }
 
 def is_supported(path: str | Path) -> bool:
     return Path(path).suffix.lower() in SUPPORTED_SUFFIXES
+
+
+def is_openable_document(path: str | Path) -> bool:
+    """Return whether a file can be opened as a text-bearing document."""
+
+    return Path(path).suffix.lower() in OPENABLE_SUFFIXES
+
+
+def can_open_document(path: str | Path) -> bool:
+    """Return whether this machine can open a text-bearing document directly.
+
+    Native Office formats use the bundled Python renderers. Legacy Word/Office
+    and OpenDocument formats need LibreOffice, so they must not appear as
+    directly openable when ``soffice`` is unavailable.
+    """
+
+    suffix = Path(path).suffix.lower()
+    if suffix not in OPENABLE_SUFFIXES:
+        return False
+    if suffix in OFFICE_SOFFICE_SUFFIXES:
+        return find_soffice() is not None
+    return True
 
 
 def convert_to_pdf(path: str | Path, out_path: str | Path | None = None) -> Path:
@@ -129,6 +156,21 @@ def convert_to_pdf(path: str | Path, out_path: str | Path | None = None) -> Path
     if not target.exists() or target.stat().st_size == 0:
         raise PdfToolsError(f"{source.name} could not be converted.")
     return target
+
+
+def convert_to_pdf_bytes(path: str | Path) -> bytes:
+    """Convert a file to PDF in a temporary folder and return its bytes.
+
+    Opening a Word or text document should not leave a converted PDF next to
+    the source before the user chooses where to save it. Keeping the working
+    copy in memory also gives the editor an untitled PDF, so Ctrl+S naturally
+    asks for a destination instead of writing over the original document.
+    """
+
+    with tempfile.TemporaryDirectory(prefix="pdftools-open-") as temporary:
+        target = Path(temporary) / "document.pdf"
+        convert_to_pdf(path, target)
+        return target.read_bytes()
 
 
 # --------------------------------------------------------------------------- #
@@ -625,6 +667,50 @@ def _docx_to_pdf(source: Path, target: Path) -> None:
                 return f"<{list_tag}><li>{content}</li></{list_tag}>"
             return f"<{tag}{extra}>{content}</{tag}>"
 
+        def table_html(table: object) -> str:
+            rows_html: list[str] = ["<table><tbody>"]
+            for row in table.rows:
+                cells = "".join(
+                    "<td>" + "<br>".join(
+                        html.escape(paragraph.text or "", quote=False)
+                        for paragraph in cell.paragraphs
+                    ) + "</td>"
+                    for cell in row.cells
+                )
+                rows_html.append(f"<tr>{cells}</tr>")
+            rows_html.append("</tbody></table>")
+            return "".join(rows_html)
+
+        def text_box_parts(element: object) -> list[str]:
+            """Extract paragraphs and tables inside Word text boxes."""
+
+            found: list[str] = []
+            try:
+                for node in element.iter():
+                    if not node.tag.endswith("}txbxContent"):
+                        continue
+                    for child in node.iterchildren():
+                        tag = child.tag.split("}")[-1]
+                        if tag == "p":
+                            found.append(paragraph_html(Paragraph(child, document)))
+                        elif tag == "tbl":
+                            found.append(table_html(Table(child, document)))
+            except Exception:
+                return found
+            return found
+
+        def container_parts(container: object) -> list[str]:
+            found: list[str] = []
+            try:
+                for paragraph in container.paragraphs:
+                    found.append(paragraph_html(paragraph))
+                for table in container.tables:
+                    found.append(table_html(table))
+                found.extend(text_box_parts(container._element))
+            except Exception:
+                pass
+            return found
+
         def images_html(paragraph: object) -> list[str]:
             found: list[str] = []
             try:
@@ -652,6 +738,27 @@ def _docx_to_pdf(source: Path, target: Path) -> None:
                     continue
             return found
 
+        header_parts: list[str] = []
+        footer_parts: list[str] = []
+        seen_parts: set[str] = set()
+        try:
+            for section in document.sections:
+                for container, destination in (
+                    (section.header, header_parts),
+                    (section.footer, footer_parts),
+                ):
+                    try:
+                        key = str(container.part.partname)
+                    except Exception:
+                        key = str(id(container._element))
+                    if key in seen_parts:
+                        continue
+                    seen_parts.add(key)
+                    destination.extend(container_parts(container))
+        except Exception:
+            # Headers and footers are optional and vary by producer.
+            pass
+
         try:
             body = document.element.body
             for child in body.iterchildren():
@@ -661,21 +768,57 @@ def _docx_to_pdf(source: Path, target: Path) -> None:
                     parts.append(paragraph_html(paragraph))
                     parts.extend(images_html(paragraph))
                 elif tag == "tbl":
-                    table = Table(child, document)
-                    rows_html: list[str] = ["<table><tbody>"]
-                    for row in table.rows:
-                        cells = "".join(
-                            "<td>" + "<br>".join(
-                                html.escape(paragraph.text or "", quote=False)
-                                for paragraph in cell.paragraphs
-                            ) + "</td>"
-                            for cell in row.cells
-                        )
-                        rows_html.append(f"<tr>{cells}</tr>")
-                    rows_html.append("</tbody></table>")
-                    parts.append("".join(rows_html))
+                    parts.append(table_html(Table(child, document)))
+
+            # Word stores text boxes outside the normal paragraph text. Include
+            # their visible text so it is searchable and selectable after the
+            # native fallback conversion. Header/footer text boxes use the same
+            # helper through container_parts().
+            parts.extend(text_box_parts(body))
         except Exception as exc:
             raise PdfToolsError(f"The Word document could not be laid out: {exc}") from exc
+
+        parts = header_parts + parts + footer_parts
+
+        def note_texts(part_name: str) -> list[str]:
+            """Read visible text from a footnote/endnote package part.
+
+            python-docx exposes these parts as generic OPC parts, so parse
+            their XML blob instead of expecting an ``.element`` property.
+            """
+
+            found: list[str] = []
+            try:
+                for part in document.part.package.parts:
+                    if not str(part.partname).endswith(part_name):
+                        continue
+                    root = ET.fromstring(part.blob)
+                    for node in root.iter():
+                        if node.tag.rsplit("}", 1)[-1] not in {"footnote", "endnote"}:
+                            continue
+                        kind = next(
+                            (value for key, value in node.attrib.items() if key.endswith("}type")),
+                            "",
+                        )
+                        if kind in {"separator", "continuationSeparator", "continuationNotice"}:
+                            continue
+                        text = " ".join(
+                            item.text
+                            for item in node.iter()
+                            if item.tag.endswith("}t") and item.text
+                        )
+                        if text.strip():
+                            found.append(html.escape(text, quote=False))
+            except Exception:
+                return []
+            return found
+
+        for part_name, heading in (("footnotes.xml", "Footnotes"), ("endnotes.xml", "Endnotes")):
+            notes = note_texts(part_name)
+            if notes:
+                parts.append(
+                    f"<h3>{heading}</h3>" + "".join(f"<p>{note}</p>" for note in notes)
+                )
 
         if not any(part.strip() for part in parts):
             parts = ["<p>This document has no page content.</p>"]
@@ -888,8 +1031,12 @@ def _xlsx_to_pdf(source: Path, target: Path) -> None:
 __all__ = [
     "IMAGE_SUFFIXES",
     "OFFICE_NATIVE_SUFFIXES",
+    "OPENABLE_SUFFIXES",
     "SUPPORTED_SUFFIXES",
+    "can_open_document",
     "convert_to_pdf",
+    "convert_to_pdf_bytes",
     "find_soffice",
+    "is_openable_document",
     "is_supported",
 ]

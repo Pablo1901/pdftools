@@ -173,6 +173,7 @@ Item {
 
         Item {
             id: pageArea
+            objectName: "pageArea"
             x: Math.max(50, (flick.contentWidth - width) / 2)
             y: Math.max(50, (flick.contentHeight - height) / 2)
             width: Math.max(1, root.pageW * root.zoom)
@@ -529,6 +530,7 @@ Item {
     // Cursor selection actions, floating over the canvas.
     Rectangle {
         id: selectionBar
+        objectName: "selectionBar"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 14
@@ -599,7 +601,7 @@ Item {
         border.width: 1
         border.color: Theme.stroke
         visible: opacity > 0.01
-        opacity: ToolState.tool !== "select" && bridge.hasDocument ? 0.96 : 0
+        opacity: ToolState.tool !== "select" && bridge.hasDocument && !bridge.hasTextSelection ? 0.96 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.duration; easing.type: Easing.OutCubic } }
 
         Row {

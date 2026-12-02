@@ -15,6 +15,7 @@ from pdftools.bridge import EditorBridge
 from pdftools.core.document import PdfDocument
 from pdftools.core.markup import list_annotations, render_signature_image
 from pdftools.core.security import ProtectOptions, save_protected
+from pdftools.core.text import page_words
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -175,6 +176,67 @@ def test_qml_interface_boots() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "qml-ok" in result.stdout
+
+
+def test_qml_word_drop_and_pointer_text_selection(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx")
+    source = tmp_path / "dropped-notes.docx"
+    document = docx.Document()
+    document.add_paragraph("Dropped Word text should be selectable with the cursor.")
+    document.save(source)
+
+    code = (
+        "import json\n"
+        "from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt\n"
+        "from PySide6.QtQml import QQmlExpression\n"
+        "from PySide6.QtQuick import QQuickItem\n"
+        "from PySide6.QtTest import QTest\n"
+        "from pdftools.app import build_application\n"
+        "from pdftools.core.text import page_words\n"
+        "app, engine, bridge, environment = build_application(['pdftools'], persist_settings=False)\n"
+        "window = engine.rootObjects()[0]\n"
+        "window.resize(1400, 900)\n"
+        "window.show()\n"
+        "QTest.qWait(300)\n"
+        "url = " + repr(source.as_uri()) + "\n"
+        "QQmlExpression(engine.rootContext(), window, 'handleDrop([' + json.dumps(url) + '])').evaluate()\n"
+        "QTest.qWait(900)\n"
+        "assert bridge.hasDocument\n"
+        "assert bridge.isConvertedDocument\n"
+        "assert bridge.docTitle == 'dropped-notes'\n"
+        "assert window.property('mode') == 'editor'\n"
+        "area = window.findChild(QQuickItem, 'pageArea')\n"
+        "words = page_words(bridge.session.doc, 0)\n"
+        "scale = area.width() / bridge.pageWidth\n"
+        "first, last = words[0].box, words[-1].box\n"
+        "start = area.mapToItem(None, QPointF((first.x + first.width / 2) * scale, (first.y + first.height / 2) * scale))\n"
+        "end = area.mapToItem(None, QPointF((last.x + last.width / 2) * scale, (last.y + last.height / 2) * scale))\n"
+        "QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start.toPoint())\n"
+        "QTest.qWait(60)\n"
+        "QTest.mouseMove(window, end.toPoint(), 50)\n"
+        "QTest.qWait(60)\n"
+        "QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end.toPoint())\n"
+        "QTest.qWait(400)\n"
+        "assert bridge.hasTextSelection, bridge.selectedText\n"
+        "assert 'Dropped Word text' in bridge.selectedText, bridge.selectedText\n"
+        "bar = window.findChild(QObject, 'selectionBar')\n"
+        "assert bar.property('visible') and bar.property('opacity') > 0.9\n"
+        "engine.deleteLater()\n"
+        "QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)\n"
+        "print('word-drop-ok')\n"
+    )
+    environment = dict(os.environ)
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QUICK_BACKEND"] = "software"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "word-drop-ok" in result.stdout
 
 
 def test_qml_command_bar_hides_outside_editor(sample_pdf: Path) -> None:
@@ -494,3 +556,185 @@ def test_new_and_combine_flow(bridge: EditorBridge, tmp_path: Path, sample_pdf: 
     assert combined.exists()
     assert bridge.pageCount == 2
     assert bridge.combineCount == 0
+
+
+def test_open_word_document_converts_text_layer(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx")
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    source = tmp_path / "meeting-notes.docx"
+    document = docx.Document()
+    document.add_heading("Meeting notes", level=1)
+    document.add_paragraph("The budget was approved by the whole team.")
+    document.add_paragraph("Next review is scheduled for Friday afternoon.")
+    boxed = document.add_paragraph()
+    boxed._p.append(
+        parse_xml(
+            f'<w:txbxContent {nsdecls("w")}><w:p><w:r><w:t>Word text box</w:t></w:r></w:p></w:txbxContent>'
+        )
+    )
+    section = document.sections[0]
+    header = section.header.paragraphs[0]
+    header.text = "Word header"
+    header._p.append(
+        parse_xml(
+            f'<w:txbxContent {nsdecls("w")}><w:p><w:r><w:t>Header text box</w:t></w:r></w:p></w:txbxContent>'
+        )
+    )
+    section.footer.paragraphs[0].text = "Word footer"
+    document.save(source)
+    original_bytes = source.read_bytes()
+
+    view = EditorBridge(persist_settings=False)
+    assert view.canOpenDocument(str(source))
+    assert view.openDocument(str(source))
+    assert view.hasDocument
+    assert view.docTitle == "meeting-notes"
+    assert view.isConvertedDocument
+    assert view.docPath == ""
+
+    page_text = view.session.doc.page(0).get_text()
+    assert "Word header" in page_text
+    assert "Word footer" in page_text
+    assert "Word text box" in page_text
+    assert "Header text box" in page_text
+    words = page_words(view.session.doc, 0)
+    assert words
+    left = min(word.box.x for word in words)
+    top = min(word.box.y for word in words)
+    right = max(word.box.x1 for word in words)
+    bottom = max(word.box.y1 for word in words)
+    assert view.selectText(0, left, top, right, bottom) == len(words)
+    assert "approved by the whole team" in view.selectedText
+    assert view.highlightTextSelection("#FFD84D")
+    assert view.dirty
+    assert not view.saveDocument()  # converted documents must be saved as a PDF
+
+    saved = tmp_path / "meeting-notes.pdf"
+    assert view.saveDocumentAs(str(saved))
+    assert saved.exists()
+    assert source.read_bytes() == original_bytes
+    assert not view.isConvertedDocument
+    assert Path(view.docPath).resolve() == saved.resolve()
+
+    reopened = PdfDocument.open(saved)
+    try:
+        assert "approved by the whole team" in reopened.page(0).get_text()
+    finally:
+        reopened.close()
+
+
+def test_open_other_text_bearing_documents(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    markdown = tmp_path / "notes.md"
+    markdown.write_text("# Notes\n\nMarkdown text is selectable.", encoding="utf-8")
+    web = tmp_path / "page.html"
+    web.write_text("<p>HTML text is selectable.</p>", encoding="utf-8")
+    table = tmp_path / "table.csv"
+    table.write_text("Name,Value\nAlpha,One\n", encoding="utf-8")
+
+    slides = tmp_path / "slides.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = (
+        "Slide text is selectable."
+    )
+    presentation.save(slides)
+
+    sheet = tmp_path / "sheet.xlsx"
+    workbook = Workbook()
+    workbook.active["A1"] = "Spreadsheet text is selectable"
+    workbook.save(sheet)
+
+    for source in (markdown, web, table, slides, sheet):
+        view = EditorBridge(persist_settings=False)
+        assert view.canOpenDocument(str(source)), source.name
+        assert view.openDocument(str(source)), source.name
+        assert view.isConvertedDocument, source.name
+        assert page_words(view.session.doc, 0), source.name
+        view.closeDocument()
+
+
+def test_legacy_office_requires_libreoffice(tmp_path: Path) -> None:
+    from pdftools.core.convert import find_soffice
+
+    if find_soffice() is not None:
+        pytest.skip("LibreOffice is installed, so legacy formats are openable")
+    source = tmp_path / "old.doc"
+    source.write_bytes(b"legacy placeholder")
+    view = EditorBridge(persist_settings=False)
+    assert view.isOpenableDocument(str(source))
+    assert not view.canOpenDocument(str(source))
+    assert not view.openDocument(str(source))
+    assert not view.hasDocument
+
+
+def test_word_footnote_text_is_included(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx")
+    from zipfile import ZIP_DEFLATED, ZipFile
+    import xml.etree.ElementTree as ET
+
+    source = tmp_path / "footnotes.docx"
+    document = docx.Document()
+    document.add_paragraph("Body paragraph with a footnote reference.")
+    document.save(source)
+
+    word_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    package_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+    types_ns = "http://schemas.openxmlformats.org/package/2006/content-types"
+    with ZipFile(source) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    files["word/footnotes.xml"] = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:footnotes xmlns:w="{word_ns}">'
+        '<w:footnote w:type="separator" w:id="-1"><w:p/></w:footnote>'
+        '<w:footnote w:id="1"><w:p><w:r><w:t>Footnote text is selectable.</w:t>'
+        "</w:r></w:p></w:footnote></w:footnotes>"
+    ).encode("utf-8")
+
+    root = ET.fromstring(files["[Content_Types].xml"])
+    override = ET.SubElement(root, f"{{{types_ns}}}Override")
+    override.set("PartName", "/word/footnotes.xml")
+    override.set(
+        "ContentType",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+    )
+    files["[Content_Types].xml"] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+    root = ET.fromstring(files["word/_rels/document.xml.rels"])
+    relationship = ET.SubElement(root, f"{{{package_ns}}}Relationship")
+    relationship.set("Id", "rIdFootnotes")
+    relationship.set(
+        "Type",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes",
+    )
+    relationship.set("Target", "footnotes.xml")
+    files["word/_rels/document.xml.rels"] = ET.tostring(
+        root, encoding="utf-8", xml_declaration=True
+    )
+
+    with ZipFile(source, "w", ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+
+    view = EditorBridge(persist_settings=False)
+    assert view.openDocument(str(source))
+    assert "Footnote text is selectable" in view.session.doc.page(0).get_text()
+
+
+def test_open_plain_text_document_converts_to_untitled_pdf(tmp_path: Path) -> None:
+    source = tmp_path / "notes.txt"
+    source.write_text("Plain text with selectable wording for the cursor.", encoding="utf-8")
+
+    view = EditorBridge(persist_settings=False)
+    assert view.canOpenDocument(str(source))
+    assert view.openDocument(str(source))
+    assert view.isConvertedDocument
+    assert view.docPath == ""
+    assert view.pageCount == 1
+    assert view.search("selectable") == 1
+    assert view.selectedText == ""

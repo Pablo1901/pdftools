@@ -142,6 +142,13 @@ Rectangle {
                     elide: Text.ElideMiddle
                     Layout.maximumWidth: 300
                 }
+                Text {
+                    visible: bridge.isConvertedDocument
+                    text: "converted"
+                    color: Theme.textTertiary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.sizeCaption
+                }
                 Rectangle {
                     visible: bridge.dirty
                     width: 6

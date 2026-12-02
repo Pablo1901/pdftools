@@ -85,8 +85,11 @@ ApplicationWindow {
         if (!files.length)
             return
 
-        // A single PDF and no open document: just open it.
-        if (!bridge.hasDocument && files.length === 1 && /\.pdf$/i.test(files[0])) {
+        // A single PDF, Word or text document with no open document: open it.
+        // Recognized legacy formats also take this path so they can explain
+        // that LibreOffice is required instead of silently falling into Combine.
+        if (!bridge.hasDocument && files.length === 1
+                && (bridge.canOpenDocument(files[0]) || bridge.isOpenableDocument(files[0]))) {
             bridge.openDocument(files[0])
             return
         }
@@ -526,9 +529,9 @@ ApplicationWindow {
     // -------------------------------------------------------------- dialogs
     FileDialog {
         id: openDialog
-        title: "Open PDF"
+        title: "Open document"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["PDF documents (*.pdf)", "All files (*)"]
+        nameFilters: bridge.openNameFilters
         onAccepted: root.guardUnsaved(() => bridge.openDocument("" + selectedFile))
     }
 
@@ -598,6 +601,10 @@ ApplicationWindow {
         function onDocumentChanged() {
             if (bridge.hasDocument) {
                 root.mode = "editor"
+                // Converted Word/text documents have a text layer and are
+                // usually opened to mark passages, so start in Text mode.
+                if (bridge.isConvertedDocument)
+                    ToolState.activate("select-text")
             } else if (root.mode === "editor" || root.mode === "combine") {
                 root.mode = "home"
             }

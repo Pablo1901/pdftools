@@ -56,7 +56,7 @@ QtObject {
     property int pendingPage: 0
 
     property var toolInfo: ({
-        select: ["Select", "Click an annotation to inspect or remove it."],
+        select: ["Select", "Click an annotation, or choose Text to select words with the cursor."],
         "select-text": ["Select text", "Drag across text to select it, then highlight or copy."],
         text: ["Text box", "Drag a box on the page, then type your text."],
         pen: ["Draw", "Draw freehand with the mouse or a pen."],

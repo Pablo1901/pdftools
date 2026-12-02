@@ -47,15 +47,30 @@ class EditSession:
         # password, a corrupt file or a cancelled prompt must never destroy
         # unsaved work.
         candidate = PdfDocument.open(path, password)
+        return self._adopt(candidate)
+
+    def _adopt(self, candidate: PdfDocument, *, dirty: bool = False) -> PdfDocument:
+        """Install a successfully prepared document and reset edit history."""
+
         previous = self.doc
         self.doc = candidate
         if previous is not None:
             previous.close()
         self._undo.clear()
         self._redo.clear()
-        self.dirty = False
+        self.dirty = dirty
         self.revision += 1
         return self.doc
+
+    def open_bytes(self, data: bytes) -> PdfDocument:
+        """Open an in-memory PDF (used for converted Office/text documents).
+
+        The document intentionally has no path, so the first save asks the user
+        for a PDF destination instead of writing beside the source document.
+        """
+
+        candidate = PdfDocument.from_bytes(data)
+        return self._adopt(candidate)
 
     def new_blank(
         self,
@@ -64,15 +79,7 @@ class EditSession:
         pages: int = 1,
     ) -> PdfDocument:
         candidate = PdfDocument.blank(width=width, height=height, pages=pages)
-        previous = self.doc
-        self.doc = candidate
-        if previous is not None:
-            previous.close()
-        self._undo.clear()
-        self._redo.clear()
-        self.dirty = True
-        self.revision += 1
-        return self.doc
+        return self._adopt(candidate, dirty=True)
 
     def close(self) -> None:
         if self.doc is not None:

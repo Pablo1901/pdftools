@@ -118,6 +118,16 @@ def test_ink_markup_shape_note_and_delete(sample_pdf: Path) -> None:
         doc.close()
 
 
+def test_image_only_page_has_no_selectable_text(image_pdf: Path) -> None:
+    from pdftools.core.text import page_words
+
+    doc = PdfDocument.open(image_pdf)
+    try:
+        assert page_words(doc, 0) == []
+    finally:
+        doc.close()
+
+
 def test_cursor_text_selection_and_line_markup(sample_pdf: Path) -> None:
     from pdftools.core.text import page_words, select_text
 

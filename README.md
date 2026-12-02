@@ -31,10 +31,13 @@ wrapped controls with a canvas-shaped hole.
 ## Features
 
 **Documents**
-- Open PDFs (button, drag-and-drop, recent files, command line), password unlock, and an
-  unsaved-changes guard on close, open, new-document, recent-file and combine actions
-- Drag any supported files onto the window to add them to a combined PDF; dropping one PDF
-  with no document open simply opens it
+- Open PDFs directly, and open Word, PowerPoint, Excel, text, Markdown, HTML and CSV
+  documents by converting them to an editable PDF with a real text layer (button,
+  drag-and-drop, recent files, command line); the original document is never modified
+- Password unlock and an unsaved-changes guard on close, open, new-document, recent-file and
+  combine actions
+- Drag any supported files onto the window to add them to a combined PDF; dropping one PDF,
+  Word or text document with no document open simply opens it
 - Single-page canvas with a thumbnail rail, fit-width/fit-page/free zoom, page navigation
 - New blank document (A4, Letter, Legal, A3) with 1–20 pages
 - Save in place (preserving protection) and Save As, plus document properties
@@ -49,7 +52,10 @@ wrapped controls with a canvas-shaped hole.
 **Writing and marking up**
 - Text boxes with size, colour, bold, alignment and an optional background fill
 - Select text with the cursor (Text tool) and highlight, copy or clear it from the floating
-  action bar; selection is line-aware and works on real PDF text
+  action bar; selection is line-aware and works on any real text layer, including PDFs
+  opened from Word, PowerPoint, Excel, text, Markdown, HTML and CSV documents
+- Converted documents open in Text mode and Save As to a PDF, so marking text never changes
+  the original Word or text file
 - Freehand pen and highlighter with smoothed strokes
 - The marker snaps its highlight to the text lines it crosses, so marks follow the layout
   instead of floating diagonally over the page
@@ -160,8 +166,8 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-Open a document directly with `python run.py "brief.pdf"`, or check the install with
-`python -m pdftools --version`.
+Open a document directly with `python run.py "brief.pdf"` or `python run.py "brief.docx"`,
+or check the install with `python -m pdftools --version`.
 
 Install it as a command:
 
@@ -218,7 +224,7 @@ pdftools/
   app.py           application bootstrap, fonts, palette, DWM Mica
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon, Inter font, Mica artwork
-tests/             engine and bridge tests (52 tests)
+tests/             engine and bridge tests (59 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflow
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)
@@ -249,7 +255,9 @@ resulting `dist\PDF Tools\PDF Tools.exe` has no console window.
   certificate signatures and carry no PKI validation.
 - Cursor text selection is per page and rectangular: a drag selects the words it touches on
   that page, and cannot continue across a page boundary. Scanned/image-only pages have no
-  selectable text, so the marker falls back to a plain rectangle there.
+  selectable text, so the marker falls back to a plain rectangle there. Word and other
+  supported documents are converted to PDF with real text when opened; their marks are saved
+  into the new PDF, not back into the original `.docx` or other source file.
 - The eraser removes whole PDF ink annotations under its path; PDF ink is not splittable, so a
   long stroke disappears in full rather than being trimmed where the eraser crossed it.
 - Scanned documents are not OCR'd; text search and redaction only cover real PDF text objects.
@@ -258,6 +266,9 @@ resulting `dist\PDF Tools\PDF Tools.exe` has no console window.
 - Saving a protected PDF in place or with Save As keeps its original password and permissions;
   repeated saves and saving after an undo are covered by tests.
 - Office conversion is simplified without LibreOffice, and complex layouts may reflow.
+  Opening legacy or OpenDocument Office formats (`.doc`, `.rtf`, `.odt`, `.odp`, `.ods`)
+  requires LibreOffice; images and SVG files are not opened directly because they have no
+  text layer, but can still be combined into a PDF.
 - No printing or PDF/A export yet.
 
 ## License

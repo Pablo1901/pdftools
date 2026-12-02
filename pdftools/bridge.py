@@ -22,7 +22,18 @@ from pdftools.core.combine import (
     split_selected,
 )
 from pdftools.core.compress import compress_pdf
-from pdftools.core.convert import IMAGE_SUFFIXES, SUPPORTED_SUFFIXES, TEXT_SUFFIXES, is_supported
+from pdftools.core.convert import (
+    IMAGE_SUFFIXES,
+    OFFICE_NATIVE_SUFFIXES,
+    OFFICE_SOFFICE_SUFFIXES,
+    SUPPORTED_SUFFIXES,
+    TEXT_SUFFIXES,
+    can_open_document,
+    convert_to_pdf_bytes,
+    find_soffice,
+    is_openable_document,
+    is_supported,
+)
 from pdftools.core.document import PAGE_PRESETS, PageInfo, PdfDocument
 from pdftools.core.errors import InvalidPassword, PasswordRequired, PdfToolsError
 from pdftools.core.forms import list_form_fields, set_form_value
@@ -136,6 +147,9 @@ class EditorBridge(QObject):
         self._busy = False
         self._settings = QSettings("PDFTools", "PDF Tools") if persist_settings else None
         self._recent: list[str] = []
+        # The original Word/text file when the open document was converted into
+        # an in-memory PDF. Saving must create a PDF, never overwrite the source.
+        self._converted_source: Path | None = None
         self._dark = self._load_dark_mode()
         self._text_selection: TextSelection | None = None
         self._selection_page = -1
@@ -256,7 +270,7 @@ class EditorBridge(QObject):
             return
         self._current_page = max(0, min(self._current_page, self.session.doc.page_count - 1))
 
-    def _finish_open(self, path: str | Path) -> None:
+    def _finish_open(self, path: str | Path, remember_path: str | Path | None = None) -> None:
         self._current_page = 0
         self._zoom = 1.0
         self._search = []
@@ -264,7 +278,7 @@ class EditorBridge(QObject):
         self._word_cache.clear()
         self._refresh()
         self.pagesChanged.emit()
-        self._remember(path)
+        self._remember(remember_path if remember_path is not None else path)
         self.documentChanged.emit()
         self.zoomChanged.emit()
         self.searchChanged.emit()
@@ -283,12 +297,20 @@ class EditorBridge(QObject):
 
     @Property(str, notify=stateChanged)
     def docTitle(self) -> str:
+        if self._converted_source is not None and self.session.has_document:
+            return self._converted_source.stem
         doc = self.session.doc
         if doc is None:
             return "PDF Tools"
         if doc.path:
             return doc.path.stem
         return "Untitled document"
+
+    @Property(bool, notify=stateChanged)
+    def isConvertedDocument(self) -> bool:
+        """True while a Word/text source is open as an in-memory PDF."""
+
+        return self._converted_source is not None and self.session.has_document
 
     @Property(str, notify=stateChanged)
     def docPath(self) -> str:
@@ -474,6 +496,8 @@ class EditorBridge(QObject):
 
     @Property(str, notify=stateChanged)
     def lastFolder(self) -> str:
+        if self._converted_source is not None:
+            return str(self._converted_source.parent)
         doc = self.session.doc
         if doc and doc.path:
             return str(doc.path.parent)
@@ -529,19 +553,96 @@ class EditorBridge(QObject):
             )
 
     # -------------------------------------------------------------------- open
+    @Property("QVariantList", constant=True)
+    def openNameFilters(self) -> list[str]:
+        """File-dialog filters for formats this machine can open directly."""
+
+        native = {".pdf"} | set(OFFICE_NATIVE_SUFFIXES) | set(TEXT_SUFFIXES)
+        if find_soffice():
+            native |= set(OFFICE_SOFFICE_SUFFIXES)
+        patterns = " ".join(sorted(f"*{suffix}" for suffix in native))
+        return [
+            f"Documents ({patterns})",
+            "PDF documents (*.pdf)",
+            "All files (*)",
+        ]
+
+    @Slot(str, result=bool)
+    def isOpenableDocument(self, path: str) -> bool:
+        """Return whether this is a recognized text-bearing document type."""
+
+        target = self._path(path)
+        try:
+            return target.is_file() and is_openable_document(target)
+        except OSError:
+            return False
+
+    @Slot(str, result=bool)
+    def canOpenDocument(self, path: str) -> bool:
+        """Return whether Open can handle this path directly here."""
+
+        target = self._path(path)
+        try:
+            return target.is_file() and can_open_document(target)
+        except OSError:
+            return False
+
     @Slot(str, result=bool)
     def openDocument(self, path: str) -> bool:
         target = self._path(path)
         if not target.exists():
             self._error("File not found", target.name)
             return False
-        if target.suffix.lower() != ".pdf":
-            self._info(
-                "Not a PDF",
-                "Use Combine or Convert to turn this file into a PDF first.",
-                "info",
-            )
+        if not target.is_file():
+            self._error("Could not open document", f"{target.name} is not a file.")
             return False
+
+        if target.suffix.lower() != ".pdf":
+            if not can_open_document(target):
+                if is_openable_document(target):
+                    self._info(
+                        "LibreOffice required",
+                        f"{target.name} is a legacy or OpenDocument file. Install "
+                        "LibreOffice, then try opening it again.",
+                        "info",
+                    )
+                else:
+                    self._info(
+                        "Unsupported document",
+                        "Open PDFs, Word, Excel, PowerPoint, text, Markdown, HTML or CSV files. "
+                        "Images can be added to Combine.",
+                        "info",
+                    )
+                return False
+            # Word, Office and text documents become an in-memory PDF with a
+            # real text layer, so the existing Text tool can select and mark
+            # their words. It is deliberately untitled: Save asks for a PDF path
+            # instead of writing beside or over the original document.
+            try:
+                self.busy = True
+                converted = convert_to_pdf_bytes(target)
+            except Exception as exc:
+                self._error("Could not open document", exc)
+                return False
+            finally:
+                self.busy = False
+            try:
+                with self._lock:
+                    self.session.open_bytes(converted)
+            except Exception as exc:
+                self._error("Could not open document", exc)
+                return False
+            self._converted_source = target
+            self._pending_open = None
+            self._finish_open(target, remember_path=target)
+            self._info(
+                "Opened as PDF",
+                f"{target.name} was converted for editing. Drag over text to "
+                "select it, then highlight or copy it. Save As keeps the PDF.",
+                "success",
+            )
+            return True
+
         try:
             with self._lock:
                 self.session.open(target)
@@ -556,6 +657,7 @@ class EditorBridge(QObject):
         except Exception as exc:
             self._error("Could not open document", exc)
             return False
+        self._converted_source = None
         self._pending_open = None
         self._finish_open(target)
         if self.session.doc and self.session.doc.repaired:
@@ -574,6 +676,7 @@ class EditorBridge(QObject):
         except Exception as exc:
             self._error("Could not open document", exc)
             return False
+        self._converted_source = None
         self._pending_open = None
         self._finish_open(target)
         return True
@@ -595,6 +698,7 @@ class EditorBridge(QObject):
         self._zoom = 1.0
         self._search = []
         self._pending_open = None
+        self._converted_source = None
         self._clear_text_selection()
         self._word_cache.clear()
         self._refresh()
@@ -609,6 +713,7 @@ class EditorBridge(QObject):
     def closeDocument(self) -> None:
         with self._lock:
             self.session.close()
+            self._converted_source = None
             self._current_page = 0
             self._search = []
             self._annotations = []
@@ -814,6 +919,13 @@ class EditorBridge(QObject):
         if doc is None:
             return False
         if not doc.path:
+            if self._converted_source is not None:
+                self._info(
+                    "Save as PDF",
+                    "This document was converted for editing. Use Save As to "
+                    "choose where to keep the PDF.",
+                    "info",
+                )
             return False
         try:
             with self._lock:
@@ -837,6 +949,8 @@ class EditorBridge(QObject):
         except Exception as exc:
             self._error("Could not save", exc)
             return False
+        # The converted source is now represented by a real PDF on disk.
+        self._converted_source = None
         self._save_result(saved)
         return True
 

@@ -103,7 +103,7 @@ Item {
                         RowLayout {
                             spacing: 9
                             AppButton {
-                                text: "Open PDF"
+                                text: "Open document"
                                 icon: "open"
                                 primary: true
                                 implicitHeight: 38
@@ -125,7 +125,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: "Tip: drop PDFs, images or Office files anywhere to combine them."
+                            text: "Tip: drop a document to open it, or several files to combine them."
                             color: Theme.textTertiary
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.sizeCaption

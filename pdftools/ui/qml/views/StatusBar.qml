@@ -11,6 +11,16 @@ Rectangle {
     color: "transparent"
 
     readonly property bool ready: bridge.hasDocument
+    readonly property string statusText: bridge.busy ? "Working…"
+        : !bridge.hasDocument ? "Ready"
+        : bridge.dirty ? "Unsaved changes"
+        : bridge.docPath === "" ? "Not saved yet"
+        : "All changes saved"
+    readonly property color statusColor: bridge.busy ? Theme.warning
+        : !bridge.hasDocument ? Theme.textTertiary
+        : bridge.dirty ? Theme.accent
+        : bridge.docPath === "" ? Theme.textTertiary
+        : Theme.success
 
     Rectangle {
         anchors.left: parent.left
@@ -30,10 +40,10 @@ Rectangle {
             width: 6
             height: 6
             radius: 3
-            color: bridge.busy ? Theme.warning : (bridge.hasDocument ? (bridge.dirty ? Theme.accent : Theme.success) : Theme.textTertiary)
+            color: root.statusColor
         }
         Text {
-            text: bridge.busy ? "Working…" : (bridge.hasDocument ? (bridge.dirty ? "Unsaved changes" : "All changes saved") : "Ready")
+            text: root.statusText
             color: Theme.textSecondary
             font.family: Theme.fontFamily
             font.pixelSize: Theme.sizeCaption

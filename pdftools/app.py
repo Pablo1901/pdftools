@@ -307,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="pdftools",
         description="PDF Tools — a Fluent PDF editor for Windows.",
     )
-    parser.add_argument("file", nargs="?", help="PDF document to open")
+    parser.add_argument("file", nargs="?", help="PDF or text-based document to open")
     parser.add_argument("--version", action="version", version=f"PDF Tools {__version__}")
     args, extra = parser.parse_known_args(raw)
 

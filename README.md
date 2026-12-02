@@ -1,5 +1,7 @@
 # PDF Tools
 
+[![tests](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml/badge.svg)](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml)
+
 A desktop PDF editor written in Python with a modern Windows 11 **WinUI 3 / Fluent** look:
 Mica backdrop, rounded surfaces, the Fluent type ramp, Segoe UI (Inter bundled as a fallback)
 and the Windows accent colour. Everything runs locally; the app makes no network requests.
@@ -80,15 +82,50 @@ wrapped controls with a canvas-shaped hole.
 ## Run
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-source .venv/bin/activate
-pip install -r requirements.txt
-
-python run.py                    # open the home screen
-python run.py "brief.pdf"        # open a document directly
-python -m pdftools --version
+git clone https://github.com/Pablo1901/pdftools.git
+cd pdftools
 ```
+
+### Windows 10/11 (PowerShell)
+
+Use the official Python 3.12 from [python.org](https://www.python.org/downloads/windows/);
+the Microsoft Store build is not supported by PySide6 (see the troubleshooting note below).
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run.py
+```
+
+To activate the environment instead, PowerShell uses `.` and the PowerShell script —
+not the Unix `source` command:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python run.py
+```
+
+**QML plugin error?** If startup fails with
+`qtquickcontrols2basicstyleplugin.dll: The specified module could not be found`,
+this is the Microsoft Store Python. Install Python 3.12 from
+[python.org](https://www.python.org/downloads/windows/) or run
+`winget install -e --id Python.Python.3.12`, then recreate the environment with the
+new `py -3.12` and install `requirements.txt` again. The app also detects this build
+and prints the remedy directly.
+
+### Linux / macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py
+```
+
+Open a document directly with `python run.py "brief.pdf"`, or check the install with
+`python -m pdftools --version`.
 
 Install it as a command:
 
@@ -137,7 +174,7 @@ pdftools/
   app.py           application bootstrap, fonts, palette, DWM Mica
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon, Inter font, Mica artwork
-tests/             engine and bridge tests (37 tests)
+tests/             engine and bridge tests (38 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflow
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)

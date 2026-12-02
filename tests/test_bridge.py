@@ -149,6 +149,37 @@ def test_save_over_opened_file(bridge: EditorBridge, sample_pdf: Path) -> None:
         reopened.close()
 
 
+def test_microsoft_store_python_detection(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from pdftools import app as app_module
+
+    assert not app_module._is_microsoft_store_python()
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(
+        sys,
+        "executable",
+        r"C:\Users\pawel\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\python.exe",
+    )
+    monkeypatch.setattr(
+        sys,
+        "base_prefix",
+        r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0",
+    )
+    assert app_module._is_microsoft_store_python()
+
+    monkeypatch.setattr(
+        sys,
+        "executable",
+        r"C:\Users\pawel\AppData\Local\Programs\Python\Python312\python.exe",
+    )
+    monkeypatch.setattr(
+        sys, "base_prefix", r"C:\Users\pawel\AppData\Local\Programs\Python\Python312"
+    )
+    assert not app_module._is_microsoft_store_python()
+
+
 def test_owner_only_protection_is_visible_and_saved(
     bridge: EditorBridge, tmp_path: Path, sample_pdf: Path
 ) -> None:

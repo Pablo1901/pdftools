@@ -7,6 +7,7 @@ surfaces and a real Windows 11 Mica backdrop where the host supports it.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -87,9 +88,50 @@ def _light_palette() -> QPalette:
     return palette
 
 
+_DLL_HANDLES: list[object] = []
+
+
+def _is_microsoft_store_python() -> bool:
+    """True for the Microsoft Store build, which Qt for Python does not support."""
+
+    if sys.platform != "win32":
+        return False
+    candidates = [sys.executable, getattr(sys, "base_prefix", "")]
+    for candidate in candidates:
+        value = os.path.normpath(candidate).casefold()
+        if "\\windowsapps\\" in value or "pythonsoftwarefoundation" in value:
+            return True
+    return False
+
+
+def _prepare_windows_qt_dlls() -> None:
+    """Register PySide6's Qt DLL directories for QML plugin loading.
+
+    PySide6 adds its package directory to PATH, but Qt's plugin loader can
+    use Python's DLL search path instead. On Windows that mismatch shows up
+    as "The specified module could not be found" for a style plugin whose
+    Qt DLL is present but not on the restricted search path.
+    """
+
+    if sys.platform != "win32":
+        return
+    import PySide6
+
+    package = Path(PySide6.__file__).resolve().parent
+    for directory in (package, package / "plugins"):
+        if not directory.is_dir():
+            continue
+        try:
+            _DLL_HANDLES.append(os.add_dll_directory(str(directory)))
+        except (AttributeError, OSError):
+            pass
+    os.environ["PATH"] = os.pathsep.join([str(package), os.environ.get("PATH", "")])
+
+
 def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplicationEngine, EditorBridge, AppEnvironment]:
     """Create the app, engine, bridge and loaded QML root (without showing it)."""
 
+    _prepare_windows_qt_dlls()
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
         QGuiApplication.highDpiScaleFactorRoundingPolicy()
     )
@@ -138,6 +180,14 @@ def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplication
 
     engine.load(QUrl.fromLocalFile(str(UI_DIR / "main.qml")))
     if not engine.rootObjects():
+        if _is_microsoft_store_python():
+            raise RuntimeError(
+                "PDF Tools cannot load its Qt interface with the Microsoft Store "
+                "build of Python; Qt for Python does not support that build. "
+                "Install Python 3.12 from python.org (or run "
+                "'winget install -e --id Python.Python.3.12'), delete .venv, "
+                "recreate it, and install requirements.txt again."
+            )
         raise RuntimeError("PDF Tools could not load its interface. See the QML warnings above.")
     return application, engine, bridge, environment
 
@@ -193,6 +243,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("file", nargs="?", help="PDF document to open")
     parser.add_argument("--version", action="version", version=f"PDF Tools {__version__}")
     args, extra = parser.parse_known_args(raw)
+
+    if _is_microsoft_store_python():
+        print(
+            "Warning: the Microsoft Store build of Python is not supported by "
+            "PySide6. If the window fails to load, install Python 3.12 from "
+            "python.org and recreate .venv.",
+            file=sys.stderr,
+        )
 
     try:
         application, engine, bridge, environment = build_application([sys.argv[0], *extra])

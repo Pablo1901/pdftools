@@ -88,6 +88,8 @@ def test_license_texts_ship_with_the_installer() -> None:
         "MIT-et_xmlfile.txt",
         "BSD-3-Clause-lxml.txt",
         "OFL-1.1-Inter.txt",
+        "PSF-2.0-Python.txt",
+        "PyInstaller-bootloader.txt",
     )
     for name in expected:
         path = licenses / name

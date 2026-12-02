@@ -16,6 +16,8 @@ copyright holders and source links are in
 | `BSD-3-Clause-lxml.txt` | lxml |
 | `lxml-LICENSES.txt` | lxml's third-party notices |
 | `OFL-1.1-Inter.txt` | Inter typeface |
+| `PSF-2.0-Python.txt` | Python runtime (CPython) |
+| `PyInstaller-bootloader.txt` | PyInstaller bootloader (GPL-2.0 with exception) |
 
 PDF Tools itself is MIT licensed; see [`LICENSE`](../LICENSE). The application
 source and build scripts are at https://github.com/Pablo1901/pdftools.

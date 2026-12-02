@@ -288,8 +288,8 @@ checks the frozen bundle, smoke-tests it and writes `dist\PDFTools-Setup-<versio
 (`-SkipSmokeTest` skips the offscreen launch). The script reads the version from
 `pdftools.__version__` and passes it to both PyInstaller and Inno Setup, so a version bump
 is one edit. The installer is per-user and ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and
-`licenses/` with the full Qt (LGPL-3.0), PyMuPDF (AGPL-3.0), Pillow, lxml, Inter and Python
-library license texts. `packaging/make_icon.py` regenerates
+`licenses/` with the full Qt (LGPL-3.0), PyMuPDF (AGPL-3.0), Pillow, lxml, Inter, Python
+runtime and PyInstaller bootloader license texts. `packaging/make_icon.py` regenerates
 `pdftools/assets/app_icon.ico` from the SVG artwork when the icon changes.
 
 The executable is unsigned, so SmartScreen warns on first run. Signing needs a code-signing

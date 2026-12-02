@@ -15,6 +15,8 @@ installed in the `licenses` folder:
 | et_xmlfile | MIT | `licenses/MIT-et_xmlfile.txt` |
 | lxml | BSD-3-Clause | `licenses/BSD-3-Clause-lxml.txt` and `licenses/lxml-LICENSES.txt` |
 | Inter typeface | SIL Open Font License 1.1 | `licenses/OFL-1.1-Inter.txt` |
+| Python runtime (CPython) | PSF-2.0 | `licenses/PSF-2.0-Python.txt` |
+| PyInstaller bootloader | GPL-2.0 with the PyInstaller bootloader exception | `licenses/PyInstaller-bootloader.txt` |
 
 Project pages:
 

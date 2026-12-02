@@ -55,6 +55,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
         run: |
+          trap {
+            Write-Host "::error::$($_.Exception.Message)"
+            exit 1
+          }
+
           $installer = "dist\PDFTools-Setup-${{ steps.version.outputs.value }}.exe"
           if (-not (Test-Path $installer)) { throw "Missing $installer." }
 
@@ -73,7 +78,7 @@ jobs:
           $target = $shell.CreateShortcut($shortcut).TargetPath
           if ($target -ne $exe) { throw "The Start menu shortcut points to '$target' instead of '$exe'." }
           if (-not (Test-Path $openWith)) { throw "The installer did not register the Open with command." }
-          if ($null -eq (Get-ItemProperty $progIds -ErrorAction SilentlyContinue)."PDFTools.Document") {
+          if ((Get-Item $progIds -ErrorAction SilentlyContinue).Property -notcontains "PDFTools.Document") {
             throw "The installer did not add PDF Tools to the Open with list."
           }
 

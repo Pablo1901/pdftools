@@ -35,6 +35,13 @@ def test_the_installer_version_comes_only_from_the_app() -> None:
     script = _read(PACKAGING / "windows" / "build-installer.ps1")
     assert '"/DAppVersion=$version"' in script
 
+    # A REG_NONE (ValueType: none) entry only creates the key, so the value
+    # must be an explicit string for the Open with list to see it.
+    assert (
+        'Subkey: "Software\\Classes\\.pdf\\OpenWithProgids"; ValueType: string; '
+        'ValueName: "PDFTools.Document"; ValueData: ""' in iss
+    )
+
 
 def test_windows_icon_is_a_multi_size_ico() -> None:
     data = (ROOT / "pdftools" / "assets" / "app_icon.ico").read_bytes()

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -149,6 +151,27 @@ def test_save_over_opened_file(bridge: EditorBridge, sample_pdf: Path) -> None:
         reopened.close()
 
 
+def test_qml_interface_boots() -> None:
+    code = (
+        "from pdftools.app import build_application\n"
+        "app, engine, bridge, environment = build_application(['pdftools'])\n"
+        "assert engine.rootObjects(), 'main.qml did not load'\n"
+        "print('qml-ok')\n"
+    )
+    environment = dict(os.environ)
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QUICK_BACKEND"] = "software"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "qml-ok" in result.stdout
+
+
 def test_microsoft_store_python_detection(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
@@ -160,23 +183,17 @@ def test_microsoft_store_python_detection(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(
         sys,
         "executable",
-        r"C:\Users\pawel\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\python.exe",
+        r"C:\Users\pawel\AppData\Local\Microsoft\WindowsApps\python.exe",
     )
     monkeypatch.setattr(
         sys,
         "base_prefix",
-        r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0",
+        r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12",
     )
     assert app_module._is_microsoft_store_python()
 
-    monkeypatch.setattr(
-        sys,
-        "executable",
-        r"C:\Users\pawel\AppData\Local\Programs\Python\Python312\python.exe",
-    )
-    monkeypatch.setattr(
-        sys, "base_prefix", r"C:\Users\pawel\AppData\Local\Programs\Python\Python312"
-    )
+    monkeypatch.setattr(sys, "executable", r"C:\Python312\python.exe")
+    monkeypatch.setattr(sys, "base_prefix", r"C:\Python312")
     assert not app_module._is_microsoft_store_python()
 
 

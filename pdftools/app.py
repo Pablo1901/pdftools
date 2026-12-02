@@ -90,6 +90,13 @@ def _light_palette() -> QPalette:
 
 _DLL_HANDLES: list[object] = []
 
+_STORE_PYTHON_REMEDY = (
+    "Install Python 3.12 from https://www.python.org/downloads/windows/ (or run: "
+    "winget install -e --id Python.Python.3.12), close and reopen PowerShell, "
+    "delete .venv, recreate it with the new py -3.12, and install "
+    "requirements.txt again."
+)
+
 
 def _is_microsoft_store_python() -> bool:
     """True for the Microsoft Store build, which Qt for Python does not support."""
@@ -118,14 +125,10 @@ def _prepare_windows_qt_dlls() -> None:
     import PySide6
 
     package = Path(PySide6.__file__).resolve().parent
-    for directory in (package, package / "plugins"):
-        if not directory.is_dir():
-            continue
-        try:
-            _DLL_HANDLES.append(os.add_dll_directory(str(directory)))
-        except (AttributeError, OSError):
-            pass
-    os.environ["PATH"] = os.pathsep.join([str(package), os.environ.get("PATH", "")])
+    try:
+        _DLL_HANDLES.append(os.add_dll_directory(str(package)))
+    except (AttributeError, OSError):
+        pass
 
 
 def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplicationEngine, EditorBridge, AppEnvironment]:
@@ -184,9 +187,7 @@ def build_application(argv: list[str]) -> tuple[QGuiApplication, QQmlApplication
             raise RuntimeError(
                 "PDF Tools cannot load its Qt interface with the Microsoft Store "
                 "build of Python; Qt for Python does not support that build. "
-                "Install Python 3.12 from python.org (or run "
-                "'winget install -e --id Python.Python.3.12'), delete .venv, "
-                "recreate it, and install requirements.txt again."
+                + _STORE_PYTHON_REMEDY
             )
         raise RuntimeError("PDF Tools could not load its interface. See the QML warnings above.")
     return application, engine, bridge, environment
@@ -247,8 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     if _is_microsoft_store_python():
         print(
             "Warning: the Microsoft Store build of Python is not supported by "
-            "PySide6. If the window fails to load, install Python 3.12 from "
-            "python.org and recreate .venv.",
+            "PySide6. " + _STORE_PYTHON_REMEDY,
             file=sys.stderr,
         )
 

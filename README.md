@@ -90,8 +90,10 @@ cd pdftools
 
 Use the official Python 3.12 from [python.org](https://www.python.org/downloads/windows/);
 the Microsoft Store build is not supported by PySide6 (see the troubleshooting note below).
+After installing Python, **close and reopen PowerShell** so `py -3.12` resolves to it.
 
 ```powershell
+if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run.py
@@ -174,7 +176,7 @@ pdftools/
   app.py           application bootstrap, fonts, palette, DWM Mica
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon, Inter font, Mica artwork
-tests/             engine and bridge tests (38 tests)
+tests/             engine and bridge tests (39 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflow
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)

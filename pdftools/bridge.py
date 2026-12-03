@@ -4,13 +4,33 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QSettings, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtCore import (
+    Property,
+    QObject,
+    QRect,
+    QSettings,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+    Slot,
+)
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QGuiApplication,
+    QImage,
+    QPageLayout,
+    QPainter,
+)
+from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 
-from pdftools import __version__
+from pdftools import __build_sha__, __version__, updater
+from pdftools.printing import resolve_page_range
 from pdftools.core.combine import (
     CombineItem,
     build_merged_pdf,
@@ -131,6 +151,7 @@ class EditorBridge(QObject):
     notify = Signal(str, str, str)
     documentSaved = Signal(str)
     fileProduced = Signal(str)
+    updateChanged = Signal()
 
     def __init__(self, *, persist_settings: bool = True, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -147,6 +168,14 @@ class EditorBridge(QObject):
         self._busy = False
         self._settings = QSettings("PDFTools", "PDF Tools") if persist_settings else None
         self._recent: list[str] = []
+        self._update_lock = threading.RLock()
+        self._update_state = "idle"
+        self._update_message = ""
+        self._update_progress = 0.0
+        self._update_info: updater.UpdateInfo | None = None
+        self._update_path: Path | None = None
+        self._update_cancel = threading.Event()
+        self._update_thread: threading.Thread | None = None
         # The original Word/text file when the open document was converted into
         # an in-memory PDF. Saving must create a PDF, never overwrite the source.
         self._converted_source: Path | None = None
@@ -537,6 +566,295 @@ class EditorBridge(QObject):
     @Property(str, constant=True)
     def appVersion(self) -> str:
         return __version__
+
+    # ----------------------------------------------------------------- updates
+    @Property(str, notify=updateChanged)
+    def updateState(self) -> str:
+        """idle, checking, current, available, downloading, ready or error."""
+
+        return self._update_state
+
+    @Property(str, notify=updateChanged)
+    def updateMessage(self) -> str:
+        return self._update_message
+
+    @Property(str, notify=updateChanged)
+    def updateVersion(self) -> str:
+        with self._update_lock:
+            return self._update_info.version if self._update_info else ""
+
+    @Property(str, notify=updateChanged)
+    def updateNotes(self) -> str:
+        with self._update_lock:
+            return self._update_info.notes if self._update_info else ""
+
+    @Property(str, notify=updateChanged)
+    def updateSizeLabel(self) -> str:
+        with self._update_lock:
+            return self._update_info.size_label if self._update_info else ""
+
+    @Property(float, notify=updateChanged)
+    def updateProgress(self) -> float:
+        return self._update_progress
+
+    def _set_update_state(
+        self,
+        state: str,
+        *,
+        message: str | None = None,
+        progress: float | None = None,
+    ) -> None:
+        with self._update_lock:
+            self._update_state = state
+            if message is not None:
+                self._update_message = message
+            if progress is not None:
+                self._update_progress = max(0.0, min(1.0, float(progress)))
+        self.updateChanged.emit()
+
+    def _publish_update_progress(self, received: int, total: int) -> None:
+        if total <= 0:
+            return
+        value = max(0.0, min(1.0, received / total))
+        with self._update_lock:
+            if value < 1.0 and abs(value - self._update_progress) < 0.01:
+                return
+            self._update_progress = value
+        self.updateChanged.emit()
+
+    def _check_update_worker(self) -> None:
+        try:
+            info = updater.fetch_latest()
+            newer = updater.is_newer(
+                info, __version__, updater.installed_mtime(), __build_sha__
+            )
+        except updater.UpdaterError as exc:
+            self._set_update_state("error", message=str(exc), progress=0.0)
+            return
+        except Exception as exc:
+            self._set_update_state(
+                "error", message=f"Could not check for updates: {exc}", progress=0.0
+            )
+            return
+        if not newer:
+            self._set_update_state("current", message="", progress=0.0)
+            return
+        with self._update_lock:
+            self._update_info = info
+        self._set_update_state("available", message="", progress=0.0)
+
+    def _download_update_worker(self, info: updater.UpdateInfo) -> None:
+        try:
+            path = updater.download(
+                info,
+                Path(tempfile.gettempdir()) / "PDFTools-update",
+                progress=self._publish_update_progress,
+                cancelled=self._update_cancel.is_set,
+            )
+        except updater.UpdateCancelled:
+            self._set_update_state("available", message="", progress=0.0)
+            return
+        except updater.UpdaterError as exc:
+            self._set_update_state("error", message=str(exc), progress=0.0)
+            return
+        except Exception as exc:
+            self._set_update_state(
+                "error", message=f"Could not download the update: {exc}", progress=0.0
+            )
+            return
+        with self._update_lock:
+            self._update_path = path
+        self._set_update_state("ready", message="", progress=1.0)
+
+    @Slot()
+    def checkForUpdates(self) -> None:
+        with self._update_lock:
+            if self._update_thread is not None and self._update_thread.is_alive():
+                return
+            self._update_cancel.clear()
+            self._update_info = None
+            self._update_path = None
+        self._set_update_state("checking", message="", progress=0.0)
+        thread = threading.Thread(
+            target=self._check_update_worker,
+            name="pdftools-update-check",
+            daemon=True,
+        )
+        with self._update_lock:
+            self._update_thread = thread
+        thread.start()
+
+    @Slot()
+    def downloadUpdate(self) -> None:
+        with self._update_lock:
+            info = self._update_info
+            running = self._update_thread is not None and self._update_thread.is_alive()
+            busy = running and self._update_state in {"checking", "downloading"}
+        if busy:
+            return
+        if info is None:
+            self._set_update_state(
+                "error", message="Check for updates first.", progress=0.0
+            )
+            return
+        with self._update_lock:
+            self._update_cancel.clear()
+            self._update_path = None
+        self._set_update_state("downloading", message="", progress=0.0)
+        thread = threading.Thread(
+            target=self._download_update_worker,
+            args=(info,),
+            name="pdftools-update-download",
+            daemon=True,
+        )
+        with self._update_lock:
+            self._update_thread = thread
+        thread.start()
+
+    @Slot()
+    def cancelUpdate(self) -> None:
+        self._update_cancel.set()
+
+    @Slot()
+    def installUpdate(self) -> None:
+        with self._update_lock:
+            path = self._update_path
+        if path is None:
+            self._set_update_state(
+                "error", message="Download the update before installing it.", progress=0.0
+            )
+            return
+        if self.session.dirty:
+            self._info(
+                "Save your work first",
+                "Save the open document before installing the update.",
+                "info",
+            )
+            return
+        try:
+            updater.launch_installer(path)
+        except updater.UpdaterError as exc:
+            self._error("Could not start the update", exc)
+            self._set_update_state("error", message=str(exc), progress=1.0)
+            return
+        self._info(
+            "Installing update",
+            "The installer is starting. PDF Tools will close now.",
+            "success",
+        )
+        QTimer.singleShot(700, QGuiApplication.quit)
+
+    @Slot()
+    def openReleasesPage(self) -> None:
+        QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE_URL))
+
+    # ------------------------------------------------------------------ printing
+    @Property("QVariantList", constant=True)
+    def printers(self) -> list[str]:
+        try:
+            return [str(name) for name in QPrinterInfo.availablePrinterNames()]
+        except Exception:
+            return []
+
+    @Slot(result=str)
+    def defaultPrinterName(self) -> str:
+        try:
+            name = QPrinterInfo.defaultPrinterName()
+            if name:
+                return str(name)
+            names = QPrinterInfo.availablePrinterNames()
+            return str(names[0]) if names else ""
+        except Exception:
+            return ""
+
+    @Slot(str, int, int, int, result=bool)
+    def printDocument(
+        self,
+        printer_name: str,
+        first_page: int,
+        last_page: int,
+        copies: int = 1,
+    ) -> bool:
+        """Print a page range at 300 DPI on an installed printer."""
+
+        doc = self.session.doc
+        if doc is None:
+            self._info("Open a document first", "Open or create a PDF to print.", "info")
+            return False
+        try:
+            first, last = resolve_page_range(doc.page_count, first_page, last_page)
+        except ValueError as exc:
+            self._error("Could not print", exc)
+            return False
+
+        name = str(printer_name or "").strip() or self.defaultPrinterName()
+        if not name:
+            self._info(
+                "No printer found",
+                "Add a printer in Windows, then try printing again.",
+                "info",
+            )
+            return False
+
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setPrinterName(name)
+        printer.setDocName(self.docTitle)
+        printer.setCopyCount(max(1, min(20, int(copies))))
+        printer.setFullPage(True)
+        printer.setResolution(300)
+        first_info = doc.page_info(first - 1)
+        printer.setPageOrientation(
+            QPageLayout.Orientation.Landscape
+            if first_info.width > first_info.height
+            else QPageLayout.Orientation.Portrait
+        )
+        if not printer.isValid():
+            self._error("Could not print", f"{name} is not available right now.")
+            return False
+
+        painter = QPainter()
+        if not painter.begin(printer):
+            self._error("Could not print", f"{name} did not accept the print job.")
+            return False
+        try:
+            resolution = max(72, int(printer.resolution()))
+            area = printer.pageLayout().paintRectPixels(resolution)
+            for number in range(first, last + 1):
+                if number != first:
+                    printer.newPage()
+                png = doc.render_png(
+                    number - 1,
+                    zoom=1.0,
+                    scale=resolution / 72.0,
+                    annots=True,
+                )
+                image = QImage.fromData(png)
+                if image.isNull():
+                    continue
+                size = image.size().scaled(
+                    area.size(), Qt.AspectRatioMode.KeepAspectRatio
+                )
+                target = QRect(
+                    area.x() + (area.width() - size.width()) // 2,
+                    area.y() + (area.height() - size.height()) // 2,
+                    size.width(),
+                    size.height(),
+                )
+                painter.drawImage(target, image)
+        except Exception as exc:
+            self._error("Could not print", exc)
+            return False
+        finally:
+            if painter.isActive():
+                painter.end()
+
+        printed = last - first + 1
+        self._info(
+            "Sent to printer",
+            f"{printed} page{'s' if printed != 1 else ''} sent to {name}.",
+            "success",
+        )
+        return True
 
     def render_page_png(self, index: int, zoom: float, dpr: float) -> bytes:
         """Render a page for the QML image provider (called from render threads)."""

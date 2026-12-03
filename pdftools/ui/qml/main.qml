@@ -295,6 +295,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Y"; onActivated: if (root.mode === "editor" && bridge.canRedo) bridge.redo() }
     Shortcut { sequence: "Ctrl+Shift+Z"; onActivated: if (root.mode === "editor" && bridge.canRedo) bridge.redo() }
     Shortcut { sequence: "Ctrl+F"; onActivated: if (root.mode === "editor") commandBar.focusSearch() }
+    Shortcut { sequence: "Ctrl+P"; onActivated: if (root.mode === "editor" && bridge.hasDocument) printDialog.open() }
     Shortcut { sequence: "Ctrl+C"; enabled: bridge.hasTextSelection; onActivated: bridge.copyTextSelection() }
     Shortcut { sequence: "F11"; onActivated: root.toggleFullScreen() }
     Shortcut { sequence: "Escape"; enabled: root.windowFullScreen; onActivated: root.toggleFullScreen() }
@@ -375,6 +376,7 @@ ApplicationWindow {
                     onCompressRequested: compressDialog.open()
                     onProtectRequested: protectDialog.open()
                     onExportRequested: exportDialog.open()
+                    onPrintRequested: printDialog.open()
                     onSearchRequested: commandBar.focusSearch()
                 }
             }
@@ -425,6 +427,7 @@ ApplicationWindow {
                 objectName: "statusBar"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.statusBarHeight
+                onUpdateRequested: updateDialog.startCheck()
             }
         }
 
@@ -567,6 +570,16 @@ ApplicationWindow {
     ExportDialog {
         id: exportDialog
         objectName: "exportDialog"
+    }
+
+    PrintDialog {
+        id: printDialog
+        objectName: "printDialog"
+    }
+
+    UpdateDialog {
+        id: updateDialog
+        objectName: "updateDialog"
     }
 
     PasswordDialog {

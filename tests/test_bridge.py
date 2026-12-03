@@ -152,6 +152,38 @@ def test_save_over_opened_file(bridge: EditorBridge, sample_pdf: Path) -> None:
         reopened.close()
 
 
+def test_update_starts_idle(bridge: EditorBridge) -> None:
+    assert bridge.updateState == "idle"
+    assert bridge.updateVersion == ""
+    assert bridge.updateProgress == 0.0
+
+
+def test_print_renders_the_page_range(
+    bridge: EditorBridge, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pymupdf
+
+    import pdftools.bridge as bridge_module
+    from PySide6.QtPrintSupport import QPrinter
+
+    output = tmp_path / "printed.pdf"
+    real_printer = QPrinter
+
+    class PdfPrinter(real_printer):
+        def __init__(self, mode: object = real_printer.PrinterMode.HighResolution) -> None:
+            super().__init__(mode)
+            self.setOutputFormat(real_printer.OutputFormat.PdfFormat)
+            self.setOutputFileName(str(output))
+
+    monkeypatch.setattr(bridge_module, "QPrinter", PdfPrinter)
+    assert bridge.printDocument("PDF", 2, 3, 1)
+    printed = pymupdf.open(output)
+    try:
+        assert printed.page_count == 2
+    finally:
+        printed.close()
+
+
 def test_qml_interface_boots() -> None:
     code = (
         "from pdftools.app import build_application\n"

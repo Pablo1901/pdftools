@@ -2,9 +2,10 @@
 
 [![tests](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml/badge.svg)](https://github.com/Pablo1901/pdftools/actions/workflows/tests.yml)
 
-PDF Tools is a desktop PDF editor for Windows 10 and 11. Open, edit, sign and combine PDFs,
-convert Word, PowerPoint, Excel, text, Markdown, HTML and CSV files into PDFs, and keep
-everything on your own computer — no account and no network requests.
+PDF Tools is a desktop PDF editor for Windows 10 and 11. Open, edit, sign, print and combine
+PDFs, convert Word, PowerPoint, Excel, text, Markdown, HTML and CSV files into PDFs, and keep
+everything on your own computer — no account. The only network request is the update check you
+start yourself from the status bar.
 
 The interface follows the Windows 11 Fluent look, with a Mica backdrop, rounded surfaces and
 the system accent colour, plus a matching light and dark theme.
@@ -94,6 +95,12 @@ first launch: choose **More info → Run anyway**.
 - Mark redactions and permanently apply them: covered text, images and vector graphics are
   removed from the file, not just blacked out
 - Export the document text, or a page as a PNG
+
+**Printing and updates**
+- Print any page range, with copies, on an installed Windows printer (`Ctrl+P`); pages are
+  rendered at 300 DPI and scaled to fit the paper
+- Check for updates from the status bar: the app reads the newest build on GitHub, downloads
+  its installer and starts setup for you
 
 ## Requirements
 
@@ -203,6 +210,7 @@ pytest
 | Save As | `Ctrl+Shift+S` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` |
 | Find | `Ctrl+F` |
+| Print | `Ctrl+P` |
 | Delete selected annotation | `Delete` |
 | Next / previous page | `Page Down` / `Page Up` |
 | Copy selected text | `Ctrl+C` |
@@ -236,7 +244,7 @@ pdftools/
   ui/qml/          Fluent component set and all views/dialogs
   assets/          icon (SVG and ICO), Inter font, Mica artwork
 packaging/         PyInstaller spec, Inno Setup script, icon generator, build script
-tests/             engine, bridge, QML and packaging tests (65 tests)
+tests/             engine, bridge, QML, updater and packaging tests (81 tests)
 docs/screenshots/ README screenshots
 .github/           CI workflows (tests and the Windows installer)
 artifacts/         local demo, QTest harnesses and probe output (git-ignored)
@@ -294,7 +302,8 @@ distribution if you have one.
   interactive Windows-only path — real DWM Mica, the native light title bar, Explorer
   drag-and-drop and the installed `.exe` in daily use — has not been exercised by hand here.
 - The installer is unsigned, so Windows SmartScreen warns on first run. There is no
-  code-signing certificate and no automatic updater.
+  code-signing certificate. Updates install through the in-app updater, which downloads the
+  newest build from GitHub.
 - Windows CI installs, launches and uninstalls the installer silently on every build, but
   the interactive wizard, the desktop shortcut and Office file conversion inside the installed
   app have not been clicked through by hand.
@@ -316,7 +325,10 @@ distribution if you have one.
   Opening legacy or OpenDocument Office formats (`.doc`, `.rtf`, `.odt`, `.odp`, `.ods`)
   requires LibreOffice; images and SVG files are not opened directly because they have no
   text layer, but can still be combined into a PDF.
-- No printing or PDF/A export yet.
+- Printing uses the installed Windows printer drivers at 300 DPI; page orientation follows
+  the first printed page, and PDF/A export is not available yet.
+- Update checks need an internet connection and use GitHub's public release API; the in-app
+  updater always follows the rolling `latest` build.
 
 ## License
 

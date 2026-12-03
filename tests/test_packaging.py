@@ -122,6 +122,15 @@ def test_pyproject_takes_the_version_from_the_package() -> None:
     assert '\nversion = "' not in pyproject
 
 
+def test_the_build_records_its_commit_for_the_updater() -> None:
+    script = _read(PACKAGING / "windows" / "build-installer.ps1")
+    assert "PDFTOOLS_BUILD_SHA" in script
+    assert "pdftools\\_build.py" in script
+
+    workflow = _read(WORKFLOW)
+    assert "PDFTOOLS_BUILD_SHA: ${{ github.sha }}" in workflow
+
+
 def test_the_build_script_checks_the_frozen_bundle() -> None:
     script = _read(PACKAGING / "windows" / "build-installer.ps1")
     assert "packaging\\PDFTools.spec" in script

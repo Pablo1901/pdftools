@@ -8,6 +8,7 @@ Item {
 
     property alias text: input.text
     property alias input: input
+    property alias validator: input.validator
     property string placeholder: ""
     property string label: ""
     property string icon: ""

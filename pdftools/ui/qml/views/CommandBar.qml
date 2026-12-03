@@ -16,6 +16,7 @@ Rectangle {
     signal compressRequested()
     signal protectRequested()
     signal exportRequested()
+    signal printRequested()
     signal searchRequested()
 
     height: Theme.commandBarHeight
@@ -135,6 +136,14 @@ Rectangle {
             text: "Export"
             enabled: bridge.hasDocument
             onClicked: root.exportRequested()
+        }
+        IconButton {
+            icon: "printer"
+            size: 30
+            iconSize: 15
+            tooltip: "Print (Ctrl+P)"
+            enabled: bridge.hasDocument
+            onClicked: root.printRequested()
         }
 
         Item { Layout.fillWidth: true }

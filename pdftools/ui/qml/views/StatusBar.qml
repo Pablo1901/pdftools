@@ -7,6 +7,8 @@ import "../components"
 Rectangle {
     id: root
 
+    signal updateRequested()
+
     height: Theme.statusBarHeight
     color: "transparent"
 
@@ -89,6 +91,15 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
+        }
+
+        IconButton {
+            icon: "refresh"
+            size: 22
+            iconSize: 12
+            showBackground: false
+            tooltip: "Check for updates"
+            onClicked: root.updateRequested()
         }
 
         Text {

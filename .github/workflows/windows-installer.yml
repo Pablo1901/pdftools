@@ -45,6 +45,8 @@ jobs:
       # installer.
       - name: Build the installer
         shell: pwsh
+        env:
+          PDFTOOLS_BUILD_SHA: ${{ github.sha }}
         run: powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1 -Python python
 
       # Install, use and remove the installer the way a user would. Silent, so

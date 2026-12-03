@@ -15,6 +15,7 @@ Popup {
     property bool destructive: false
     property bool showSecondary: true
     property bool showFooter: true
+    property bool closeOnPrimary: true
     default property alias content: body.data
 
     signal accepted()
@@ -151,7 +152,8 @@ Popup {
                 onClicked: {
                     root.completed = true
                     root.accepted()
-                    root.close()
+                    if (root.closeOnPrimary)
+                        root.close()
                 }
             }
         }

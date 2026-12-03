@@ -7,8 +7,9 @@ PDFs, convert Word, PowerPoint, Excel, text, Markdown, HTML and CSV files into P
 everything on your own computer — no account. The only network request is the update check you
 start yourself from the status bar.
 
-The interface follows the Windows 11 Fluent look, with a Mica backdrop, rounded surfaces and
-the system accent colour, plus a matching light and dark theme.
+The interface follows the Windows 11 Fluent look, with a Mica backdrop over the real Windows
+window frame (rounded corners, shadow and resize borders), rounded surfaces and the system
+accent colour, plus a matching light and dark theme.
 
 ![PDF Tools editor](docs/screenshots/editor.jpg)
 
@@ -299,8 +300,12 @@ distribution if you have one.
 
 - This build was developed and exercised on **Linux**. Windows CI builds the installer and
   smoke-tests it (the frozen app starts, loads its QML and opens a PDF offscreen), but the
-  interactive Windows-only path — real DWM Mica, the native light title bar, Explorer
+  interactive Windows-only path — real DWM Mica, the native window frame (resize borders,
+  shadow, Aero snap), the Fluent title bar drawn inside the caption band, Explorer
   drag-and-drop and the installed `.exe` in daily use — has not been exercised by hand here.
+- The Windows caption is drawn by the app on the window's real frame, so the Snap Layouts
+  flyout over the maximize button and the title-bar system menu are not native yet; they
+  need a Win32 `WM_NCHITTEST` hook, and the caption buttons keep their own Fluent look.
 - The installer is unsigned, so Windows SmartScreen warns on first run. There is no
   code-signing certificate. Updates install through the in-app updater, which downloads the
   newest build from GitHub.

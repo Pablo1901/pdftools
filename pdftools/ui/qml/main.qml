@@ -14,8 +14,21 @@ ApplicationWindow {
     height: 900
     minimumWidth: 1120
     minimumHeight: 720
-    flags: Qt.Window | Qt.FramelessWindowHint
+    // On Windows the window keeps its real frame — resize borders, shadow,
+    // Aero snap and native window animations — and the app draws its Fluent
+    // title row inside the caption band. CustomizeWindowHint keeps Qt from
+    // painting its own caption over that row; the transparent, input-less
+    // title-bar window Qt adds for the expanded client area stays empty.
+    // Elsewhere the window stays frameless and the shell rounds itself.
+    readonly property bool nativeFrame: Qt.platform.os === "windows"
+    flags: Qt.Window
+           | (root.nativeFrame
+              ? (Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint | Qt.CustomizeWindowHint)
+              : Qt.FramelessWindowHint)
     color: "transparent"
+    // An expanded client area insets the content below the caption band; the
+    // custom title bar is the caption band here.
+    topPadding: 0
     title: (bridge.hasDocument ? bridge.docTitle + " — " : "") + "PDF Tools"
 
     property string mode: "home"
@@ -24,7 +37,7 @@ ApplicationWindow {
     property var pendingAction: null
 
     // Window chrome state. Maximise and full screen animate the window
-    // geometry itself: DWM does not animate frameless windows for us.
+    // geometry itself so the restore bounds stay in step with the title bar.
     property bool windowMaximized: false
     property bool windowFullScreen: false
     property rect restoreGeometry: Qt.rect(0, 0, 1400, 900)
@@ -318,7 +331,7 @@ ApplicationWindow {
     Rectangle {
         id: shell
         anchors.fill: parent
-        radius: 10
+        radius: root.nativeFrame ? 0 : 10
         clip: true
         transformOrigin: Item.Center
         opacity: 1
@@ -431,9 +444,11 @@ ApplicationWindow {
             }
         }
 
-        // Rounded outer border
+        // Rounded outer border. A native frame draws its own border and
+        // shadow, so the shell adds none.
         Rectangle {
             anchors.fill: parent
+            visible: !root.nativeFrame
             radius: shell.radius
             color: "transparent"
             border.width: 1
@@ -448,12 +463,14 @@ ApplicationWindow {
             z: 700
         }
 
-        // Window resizing. A manually maximized or fullscreen window must not
-        // be resizable, or its saved restore bounds go stale.
+        // Window resizing. The native frame resizes the window itself; these
+        // handles are the fallback for the frameless platforms. A manually
+        // maximized or fullscreen window must not be resizable, or its saved
+        // restore bounds go stale.
         Item {
             anchors.fill: parent
             z: 948
-            visible: !root.windowMaximized && !root.windowFullScreen
+            visible: !root.nativeFrame && !root.windowMaximized && !root.windowFullScreen
 
             ResizeHandle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; edges: Qt.LeftEdge; z: 950 }
             ResizeHandle { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; edges: Qt.RightEdge; shape: Qt.SizeHorCursor; z: 950 }

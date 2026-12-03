@@ -182,4 +182,14 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or -not $releaseId) { throw "Could not read the latest release." }
             gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$releaseId" -f target_commitish="$env:GITHUB_SHA" | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not update the latest release commit." }
+
+            # Replacing an asset with --clobber leaves older versioned installers
+            # on the rolling release; keep only the build published here.
+            gh api "repos/$env:GITHUB_REPOSITORY/releases/$releaseId/assets" --paginate --jq '.[] | "\(.id) \(.name)"' | ForEach-Object {
+              $parts = $_ -split " ", 2
+              if ($parts.Count -eq 2 -and $parts[1] -like "PDFTools-Setup-*.exe" -and $parts[1] -ne "PDFTools-Setup-$version.exe") {
+                gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/assets/$($parts[0])" | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "Could not remove the old asset $($parts[1])." }
+              }
+            }
           }

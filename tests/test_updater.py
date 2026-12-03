@@ -44,6 +44,7 @@ def test_latest_release_finds_the_windows_installer() -> None:
     info = updater.latest_release_info(
         _release(
             {"name": "source.tar.gz", "browser_download_url": "https://example.test/a"},
+            _asset(name="PDFTools-Setup-1.0.0.exe", updated_at="2026-01-01T00:00:00Z"),
             _asset(),
             body="Fixes and polish",
         )

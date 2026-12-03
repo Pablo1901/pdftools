@@ -118,6 +118,7 @@ def latest_release_info(payload: dict[str, object]) -> UpdateInfo:
         assets = []
     installer: dict[str, object] | None = None
     version = ""
+    best: tuple[tuple[int, int, int], float] | None = None
     for asset in assets:
         if not isinstance(asset, dict):
             continue
@@ -125,9 +126,15 @@ def latest_release_info(payload: dict[str, object]) -> UpdateInfo:
         match = _INSTALLER_PATTERN.match(name)
         if match is None:
             continue
-        installer = asset
-        version = match.group(1)
-        break
+        parsed = parse_version(match.group(1))
+        if parsed is None:
+            continue
+        updated = _timestamp(str(asset.get("updated_at") or "")) or 0.0
+        key = (parsed, updated)
+        if best is None or key > best:
+            best = key
+            installer = asset
+            version = match.group(1)
     if installer is None:
         raise UpdaterError("The newest GitHub release has no Windows installer yet.")
 
